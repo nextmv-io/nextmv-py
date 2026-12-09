@@ -1,0 +1,112 @@
+{
+  "summary": {
+    "errors": 4,
+    "warnings": 1
+  },
+  "rules": [
+    {
+      "rule": "quantity-integer",
+      "passed": false,
+      "checked": 4,
+      "failed": 1,
+      "failed_percent": 25,
+      "reported": 1
+    },
+    {
+      "rule": "kind-known",
+      "passed": false,
+      "checked": 4,
+      "failed": 1,
+      "failed_percent": 25,
+      "reported": 1
+    },
+    {
+      "rule": "vehicle-id-format",
+      "passed": true,
+      "checked": 4,
+      "failed": 1,
+      "failed_percent": 25,
+      "reported": 1
+    },
+    {
+      "rule": "window-ordered",
+      "passed": false,
+      "checked": 3,
+      "failed": 1,
+      "failed_percent": 33.33,
+      "reported": 1
+    },
+    {
+      "rule": "delivery-has-address",
+      "passed": false,
+      "checked": 1,
+      "failed": 1,
+      "failed_percent": 100,
+      "reported": 1
+    }
+  ],
+  "findings": [
+    {
+      "rule": "quantity-integer",
+      "severity": "error",
+      "message": "value \"4.5\" is not an integer",
+      "value": "4.5",
+      "location": {
+        "file": "orders.csv",
+        "display": "orders.csv, row 4, column 3 (\"quantity\")",
+        "row": 4,
+        "column": 3,
+        "header": "quantity"
+      }
+    },
+    {
+      "rule": "kind-known",
+      "severity": "error",
+      "message": "value \"drop\" is not one of pickup, delivery",
+      "value": "drop",
+      "location": {
+        "file": "orders.csv",
+        "display": "orders.csv, row 5, column 2 (\"kind\")",
+        "row": 5,
+        "column": 2,
+        "header": "kind"
+      }
+    },
+    {
+      "rule": "vehicle-id-format",
+      "severity": "warning",
+      "message": "value \"truck\" does not match ^v-[0-9]+$",
+      "value": "truck",
+      "location": {
+        "file": "orders.csv",
+        "display": "orders.csv, row 5, column 4 (\"vehicle\")",
+        "row": 5,
+        "column": 4,
+        "header": "vehicle"
+      }
+    },
+    {
+      "rule": "window-ordered",
+      "severity": "error",
+      "message": "earliest \"2024-01-03\" is not <= latest \"2024-01-02\"",
+      "value": "2024-01-03",
+      "location": {
+        "file": "orders.csv",
+        "display": "orders.csv, row 3",
+        "row": 3
+      }
+    },
+    {
+      "rule": "delivery-has-address",
+      "severity": "error",
+      "message": "delivery address is missing",
+      "location": {
+        "file": "orders.csv",
+        "display": "orders.csv, row 4, column 7 (\"address\")",
+        "row": 4,
+        "column": 7,
+        "header": "address"
+      }
+    }
+  ]
+}

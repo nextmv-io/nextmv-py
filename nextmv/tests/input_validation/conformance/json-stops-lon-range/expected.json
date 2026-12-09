@@ -1,0 +1,66 @@
+{
+  "summary": {
+    "errors": 2,
+    "warnings": 1
+  },
+  "rules": [
+    {
+      "rule": "stop-lon-range",
+      "passed": false,
+      "checked": 3,
+      "failed": 2,
+      "failed_percent": 66.67,
+      "reported": 1
+    },
+    {
+      "rule": "stop-has-location",
+      "passed": false,
+      "checked": 8,
+      "failed": 1,
+      "failed_percent": 12.5,
+      "reported": 1
+    },
+    {
+      "rule": "has-vehicles",
+      "passed": false,
+      "checked": 1,
+      "failed": 1,
+      "failed_percent": 100,
+      "reported": 1
+    }
+  ],
+  "findings": [
+    {
+      "rule": "stop-lon-range",
+      "severity": "error",
+      "message": "value 190.2 is out of range [-180, 180]",
+      "value": 190.2,
+      "location": {
+        "file": "input.json",
+        "path": ".stops[1].location.lon",
+        "display": "input.json, .stops[1].location.lon"
+      }
+    },
+    {
+      "rule": "stop-has-location",
+      "severity": "warning",
+      "message": ".location.lon is missing",
+      "location": {
+        "file": "input.json",
+        "path": ".stops[3].location.lon",
+        "display": "input.json, .stops[3].location.lon"
+      }
+    },
+    {
+      "rule": "has-vehicles",
+      "severity": "error",
+      "message": "found 0 elements, expected at least 1",
+      "value": 0,
+      "location": {
+        "file": "input.json",
+        "path": ".vehicles[*]",
+        "display": "input.json, .vehicles[*]"
+      }
+    }
+  ]
+}

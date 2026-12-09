@@ -37,6 +37,7 @@ from nextmv.cloud.application._acceptance import ApplicationAcceptanceMixin
 from nextmv.cloud.application._batch_scenario import ApplicationBatchMixin
 from nextmv.cloud.application._ensemble import ApplicationEnsembleMixin
 from nextmv.cloud.application._input_set import ApplicationInputSetMixin
+from nextmv.cloud.application._input_validation import ApplicationInputValidationMixin
 from nextmv.cloud.application._instance import ApplicationInstanceMixin
 from nextmv.cloud.application._managed_input import ApplicationManagedInputMixin
 from nextmv.cloud.application._run import ApplicationRunMixin
@@ -100,6 +101,7 @@ class Application(
     ApplicationSecretsMixin,
     ApplicationVersionMixin,
     ApplicationInputSetMixin,
+    ApplicationInputValidationMixin,
     ApplicationManagedInputMixin,
     ApplicationShadowMixin,
     ApplicationSwitchbackMixin,

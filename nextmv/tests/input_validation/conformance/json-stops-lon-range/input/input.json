@@ -1,0 +1,9 @@
+{
+  "stops": [
+    { "id": "s1", "location": { "lon": 7.1, "lat": 51.2 } },
+    { "id": "s2", "location": { "lon": 190.2, "lat": 51.3 } },
+    { "id": "s3", "location": { "lon": -200, "lat": 51.4 } },
+    { "id": "s4", "location": { "lat": 51.5 } }
+  ],
+  "vehicles": []
+}

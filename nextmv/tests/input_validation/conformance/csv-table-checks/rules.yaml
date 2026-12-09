@@ -1,0 +1,28 @@
+# A CSV-archive input: type, one_of, pattern, compare, where and mostly.
+sources:
+  orders:
+    file: orders.csv
+rules:
+  - name: quantity-integer
+    in: orders
+    column: quantity
+    type: integer
+  - name: kind-known
+    in: orders
+    column: kind
+    one_of: [pickup, delivery]
+    case_insensitive: true
+  - name: vehicle-id-format
+    in: orders
+    column: vehicle
+    pattern: "^v-[0-9]+$"
+    mostly: 0.75
+  - name: window-ordered
+    in: orders
+    compare: { left: earliest, op: "<=", right: latest }
+  - name: delivery-has-address
+    in: orders
+    where: { column: kind, equals: delivery }
+    column: address
+    required: true
+    message: "delivery {column} is missing"

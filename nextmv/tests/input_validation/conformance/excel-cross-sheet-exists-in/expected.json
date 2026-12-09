@@ -1,0 +1,98 @@
+{
+  "summary": {
+    "errors": 2,
+    "warnings": 0
+  },
+  "rules": [
+    {
+      "rule": "stops.lon.range",
+      "passed": false,
+      "checked": 5,
+      "failed": 2,
+      "failed_percent": 40,
+      "reported": 2
+    },
+    {
+      "rule": "stops.id.required",
+      "passed": true,
+      "checked": 5,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0
+    },
+    {
+      "rule": "stops.id.unique",
+      "passed": true,
+      "checked": 5,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0
+    },
+    {
+      "rule": "stop-vehicle-exists",
+      "passed": false,
+      "checked": 4,
+      "failed": 2,
+      "failed_percent": 50,
+      "reported": 2
+    }
+  ],
+  "findings": [
+    {
+      "rule": "stops.lon.range",
+      "severity": "error",
+      "message": "value 190.2 is out of range [-180, 180]",
+      "value": 190.2,
+      "location": {
+        "file": "input.xlsx",
+        "sheet": "stops",
+        "display": "input.xlsx, sheet \"stops\", row 3, column C (\"lon\")",
+        "row": 3,
+        "column": 3,
+        "header": "lon"
+      }
+    },
+    {
+      "rule": "stops.lon.range",
+      "severity": "error",
+      "message": "value -181 is out of range [-180, 180]",
+      "value": -181,
+      "location": {
+        "file": "input.xlsx",
+        "sheet": "stops",
+        "display": "input.xlsx, sheet \"stops\", row 5, column C (\"lon\")",
+        "row": 5,
+        "column": 3,
+        "header": "lon"
+      }
+    },
+    {
+      "rule": "stop-vehicle-exists",
+      "severity": "error",
+      "message": "value \"v3\" is not found in vehicles › column 1",
+      "value": "v3",
+      "location": {
+        "file": "input.xlsx",
+        "sheet": "stops",
+        "display": "input.xlsx, sheet \"stops\", row 3, column B (\"vehicle\")",
+        "row": 3,
+        "column": 2,
+        "header": "vehicle"
+      }
+    },
+    {
+      "rule": "stop-vehicle-exists",
+      "severity": "error",
+      "message": "value \"v4\" is not found in vehicles › column 1",
+      "value": "v4",
+      "location": {
+        "file": "input.xlsx",
+        "sheet": "stops",
+        "display": "input.xlsx, sheet \"stops\", row 6, column B (\"vehicle\")",
+        "row": 6,
+        "column": 2,
+        "header": "vehicle"
+      }
+    }
+  ]
+}

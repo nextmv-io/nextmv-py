@@ -13,8 +13,9 @@ import typer
 from nextmv.cli.cloud.run.get import handle_outputs
 from nextmv.cli.cloud.run.logs import handle_logs
 from nextmv.cli.configuration.config import build_cloud_app
-from nextmv.cli.message import enum_values, error, parse_content_format, print_json, success
+from nextmv.cli.message import enum_values, error, parse_content_format, print_json, success, warning
 from nextmv.cli.options import AppIDOption, DebugOption, ProfileOption
+from nextmv.cli.validation import SkipValidationOption, check_run_input
 from nextmv.cloud.application import Application
 from nextmv.content_format import ContentFormat
 from nextmv.input import InputFormat
@@ -221,6 +222,7 @@ def create(
             rich_help_panel="Run configuration",
         ),
     ] = -1,
+    skip_validation: SkipValidationOption = False,
     _: DebugOption = False,
     profile: ProfileOption = None,
 ) -> None:
@@ -242,6 +244,10 @@ def create(
 
     The CLI determines how to send the input to the application based on the
     value.
+
+    If the app manifest of the instance defines input validation rules, the input
+    is checked before the run is created. With [magenta]enforce: block[/magenta],
+    error findings stop the command. Use --skip-validation to skip the check.
 
     Use the --wait flag to wait for the run to complete, polling for results.
     Using the --output flag will also activate waiting, and allows you to
@@ -352,6 +358,17 @@ def create(
     )
     run_options = build_run_options(options)
     config = _resolve_ensemble_content_format(config=config, stdin=stdin, input=input)
+
+    # Check the input against the app's input validation rules before
+    # anything is uploaded. Managed inputs are already stored, so they are
+    # not checked.
+    if not skip_validation and (managed_input_id is None or managed_input_id == ""):
+        try:
+            rules = cloud_app.input_validation(instance_id=instance_id)
+        except Exception as e:
+            warning(f"Could not load the input validation rules, so the input is not checked: {e}")
+            rules = None
+        check_run_input(rules=rules, input=input, stdin=stdin)
 
     # Start the run before deciding if we should poll or not.
     input_kwarg = resolve_input_kwarg(

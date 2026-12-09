@@ -35,6 +35,7 @@ from nextmv.cli.community import app as community_app
 from nextmv.cli.configuration import app as configuration_app
 from nextmv.cli.configuration.config import GO_CLI_PATH
 from nextmv.cli.init import app as init_app
+from nextmv.cli.input import app as input_app
 from nextmv.cli.local import app as local_app
 from nextmv.cli.manifest import app as manifest_app
 from nextmv.cli.message import confirmation, error, info, success, warning
@@ -67,6 +68,7 @@ app.add_typer(cloud_app, name="cloud")
 app.add_typer(community_app, name="community")
 app.add_typer(configuration_app, name="configuration")
 app.add_typer(init_app)
+app.add_typer(input_app, name="input")
 app.add_typer(local_app, name="local")
 app.add_typer(manifest_app, name="manifest")
 app.add_typer(version_app)

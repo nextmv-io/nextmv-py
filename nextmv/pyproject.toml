@@ -64,6 +64,9 @@ nextmv = "nextmv.cli.main:main"
 mcp = [
     "mcp[cli]>=2.0.0",
 ]
+validation = [
+    "openpyxl>=3.1.0,<4",
+]
 
 [dependency-groups]
 # Dependencies for development and testing.

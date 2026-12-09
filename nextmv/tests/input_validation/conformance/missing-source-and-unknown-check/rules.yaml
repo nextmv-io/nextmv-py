@@ -1,0 +1,26 @@
+# A missing sheet and a missing column each give one error at the source and
+# skip the rules that need them; an unknown check is a warning.
+sources:
+  stops:
+    file: input.xlsx
+    sheet: stops
+  depots:
+    file: input.xlsx
+    sheet: depots
+rules:
+  - name: stop-lat
+    in: stops
+    column: lat
+    range: [-90, 90]
+  - name: depot-id
+    in: depots
+    column: id
+    required: true
+  - name: stop-prime
+    in: stops
+    column: lon
+    is_prime: true
+  - name: stop-lon
+    in: stops
+    column: lon
+    range: [-180, 180]
