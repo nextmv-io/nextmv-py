@@ -1,0 +1,20 @@
+{
+  "file": "input.xlsx",
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "events",
+      "rows": [
+        ["id", "at"],
+        ["midnight", { "number": 46204, "format": "yyyy-mm-dd" }],
+        ["noon", { "number": 46204.5, "format": "yyyy-mm-dd hh:mm" }],
+        ["one-second-later", { "number": 46204.500011574074, "format": "yyyy-mm-dd hh:mm:ss" }],
+        ["ten-ms-later", { "number": 46204.50000011574, "format": "yyyy-mm-dd hh:mm:ss.000" }],
+        ["plain-number", 46204],
+        ["text", "2026-07-01T12:00"],
+        ["in-dst-gap", { "number": 46110.104166666664, "format": "yyyy-mm-dd hh:mm" }],
+        ["after-dst-gap", { "number": 46110.145833333336, "format": "yyyy-mm-dd hh:mm" }]
+      ]
+    }
+  ]
+}

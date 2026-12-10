@@ -1,0 +1,115 @@
+{
+  "summary": {
+    "errors": 4,
+    "warnings": 2,
+    "failed_rules": 4
+  },
+  "rules": [
+    {
+      "rule": "source-tostring",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "exists-in-constructor",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "template-placeholders",
+      "passed": false,
+      "checked": 2,
+      "failed": 1,
+      "failed_percent": 50,
+      "reported": 1
+    },
+    {
+      "rule": "path-constructor",
+      "passed": false,
+      "checked": 1,
+      "failed": 1,
+      "failed_percent": 100,
+      "reported": 1
+    },
+    {
+      "rule": "path-proto",
+      "passed": false,
+      "checked": 1,
+      "failed": 1,
+      "failed_percent": 100,
+      "reported": 1
+    },
+    {
+      "rule": "path-tostring",
+      "passed": false,
+      "checked": 2,
+      "failed": 1,
+      "failed_percent": 50,
+      "reported": 1
+    }
+  ],
+  "findings": [
+    {
+      "rule": "source-tostring",
+      "severity": "warning",
+      "message": "source \"toString\" is not defined in sources"
+    },
+    {
+      "rule": "exists-in-constructor",
+      "severity": "warning",
+      "message": "source \"constructor\" is not defined in sources"
+    },
+    {
+      "rule": "template-placeholders",
+      "severity": "error",
+      "message": "s2 {constructor} {toString} {__proto__} {hasOwnProperty} id",
+      "value": "s2",
+      "location": {
+        "file": "stops.csv",
+        "display": "stops.csv, row 3, column 1 (\"id\")",
+        "row": 3,
+        "column": 1,
+        "header": "id"
+      }
+    },
+    {
+      "rule": "path-constructor",
+      "severity": "error",
+      "message": "value is missing",
+      "location": {
+        "file": "data.json",
+        "path": ".constructor",
+        "display": "data.json, .constructor"
+      }
+    },
+    {
+      "rule": "path-proto",
+      "severity": "error",
+      "message": "value 50 is out of range [0, 10]",
+      "value": 50,
+      "location": {
+        "file": "data.json",
+        "path": ".__proto__.limit",
+        "display": "data.json, .__proto__.limit"
+      }
+    },
+    {
+      "rule": "path-tostring",
+      "severity": "error",
+      "message": "value is missing",
+      "location": {
+        "file": "data.json",
+        "path": ".stops[1].toString",
+        "display": "data.json, .stops[1].toString"
+      }
+    }
+  ]
+}

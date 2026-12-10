@@ -1,17 +1,20 @@
 """
 JavaScript value semantics used by the validation engine.
 
-The rule language is defined by a reference implementation that runs on
-JavaScript values. To produce identical findings, this module mirrors the
-parts of JavaScript the engine depends on: `undefined` versus `null`, number
+The rule language has implementations in more than one language that must
+produce identical findings. Values follow JSON and JavaScript semantics, so
+this module provides the parts of JavaScript the engine depends on: `undefined` versus `null`, number
 to string conversion, `JSON.stringify`, `String()`, `trim()`, property order
-of objects, `Math.round` and `Date` values.
+of objects and `Math.round`. Dates are values of `LocalDateTime` and are
+written as their text.
 """
 
 import json
 import math
 import re
 from typing import Any
+
+from nextmv.input_validation._dates import LocalDateTime
 
 
 class _Undefined:
@@ -35,26 +38,6 @@ UNDEFINED: Any = _Undefined()
 """Sentinel for the JavaScript `undefined` value."""
 
 MAX_SAFE_INTEGER = 2**53
-
-# Properties every JavaScript object inherits from Object.prototype. `key in
-# object` and `object[key]` see them, so a lookup by such a name behaves
-# differently from a lookup by an unknown name.
-OBJECT_PROTOTYPE_KEYS = frozenset(
-    [
-        "constructor",
-        "__defineGetter__",
-        "__defineSetter__",
-        "hasOwnProperty",
-        "__lookupGetter__",
-        "__lookupSetter__",
-        "isPrototypeOf",
-        "propertyIsEnumerable",
-        "toString",
-        "valueOf",
-        "__proto__",
-        "toLocaleString",
-    ]
-)
 
 # Characters removed by String.prototype.trim (WhiteSpace and LineTerminator).
 JS_WHITESPACE = (
@@ -98,9 +81,9 @@ def is_record(value: Any) -> bool:
 
 
 def is_object(value: Any) -> bool:
-    """`typeof value === "object"` (includes null, arrays and dates)."""
+    """`typeof value === "object"` (includes null and arrays)."""
 
-    return value is None or isinstance(value, (dict, list, JsDate))
+    return value is None or isinstance(value, (dict, list))
 
 
 def truthy(value: Any) -> bool:
@@ -181,119 +164,6 @@ def number_to_string(value: int | float) -> str:  # noqa: C901
 
 
 # ---------------------------------------------------------------------------
-# Dates
-# ---------------------------------------------------------------------------
-
-MS_PER_DAY = 86400000
-_MAX_TIME = 8.64e15
-_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-
-
-def days_from_civil(year: int, month: int, day: int) -> int:
-    """Days since 1970-01-01 for a proleptic Gregorian date."""
-
-    year -= month <= 2
-    era = (year if year >= 0 else year - 399) // 400
-    yoe = year - era * 400
-    doy = (153 * (month + (-3 if month > 2 else 9)) + 2) // 5 + day - 1
-    doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
-    return era * 146097 + doe - 719468
-
-
-def civil_from_days(days: int) -> tuple[int, int, int]:
-    """(year, month, day) for days since 1970-01-01."""
-
-    days += 719468
-    era = (days if days >= 0 else days - 146096) // 146097
-    doe = days - era * 146097
-    yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
-    year = yoe + era * 400
-    doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
-    mp = (5 * doy + 2) // 153
-    day = doy - (153 * mp + 2) // 5 + 1
-    month = mp + 3 if mp < 10 else mp - 9
-    return year + (month <= 2), month, day
-
-
-def date_utc(year: int, month_index: int, day: int, hours: int = 0, minutes: int = 0, seconds: int = 0, ms: int = 0):
-    """`Date.UTC(...)`, including its mapping of years 0-99 to 1900-1999."""
-
-    if 0 <= year <= 99:
-        year += 1900
-    year += month_index // 12
-    month_index %= 12
-    days = days_from_civil(year, month_index + 1, 1) + day - 1
-    return days * MS_PER_DAY + ((hours * 60 + minutes) * 60 + seconds) * 1000 + ms
-
-
-class JsDate:
-    """
-    A JavaScript `Date`: milliseconds since the epoch (UTC), or NaN.
-
-    Parameters
-    ----------
-    time : float
-        Milliseconds since 1970-01-01T00:00:00Z.
-    """
-
-    __slots__ = ("time",)
-
-    def __init__(self, time: float):
-        if not math.isfinite(time) or abs(time) > _MAX_TIME:
-            self.time: float = math.nan
-        else:
-            # Date values are whole milliseconds (TimeClip)
-            self.time = int(time) if time >= 0 else -int(-time)
-
-    def is_valid(self) -> bool:
-        """Whether the date holds a time (`!isNaN(date.getTime())`)."""
-
-        return not (isinstance(self.time, float) and math.isnan(self.time))
-
-    def _parts(self) -> tuple[int, int, int, int, int, int, int, int]:
-        time = int(self.time)
-        days, ms_in_day = divmod(time, MS_PER_DAY)
-        year, month, day = civil_from_days(days)
-        hours, rest = divmod(ms_in_day, 3600000)
-        minutes, rest = divmod(rest, 60000)
-        seconds, ms = divmod(rest, 1000)
-        weekday = (days + 4) % 7
-        return year, month, day, hours, minutes, seconds, ms, weekday
-
-    def to_iso_string(self) -> str:
-        """`Date.prototype.toISOString` (the date must be valid)."""
-
-        year, month, day, hours, minutes, seconds, ms, _ = self._parts()
-        if 0 <= year <= 9999:
-            year_text = f"{year:04d}"
-        else:
-            year_text = ("+" if year > 0 else "-") + f"{abs(year):06d}"
-        return f"{year_text}-{month:02d}-{day:02d}T{hours:02d}:{minutes:02d}:{seconds:02d}.{ms:03d}Z"
-
-    def to_string(self) -> str:
-        """`Date.prototype.toString`, written for the UTC time zone."""
-
-        if not self.is_valid():
-            return "Invalid Date"
-        year, month, day, hours, minutes, seconds, _, weekday = self._parts()
-        year_text = f"{year:04d}" if year >= 0 else f"-{abs(year):06d}"
-        return (
-            f"{_WEEKDAYS[weekday]} {_MONTHS[month - 1]} {day:02d} {year_text} "
-            f"{hours:02d}:{minutes:02d}:{seconds:02d} GMT+0000 (Coordinated Universal Time)"
-        )
-
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, JsDate) and self.time == other.time
-
-    def __hash__(self) -> int:
-        return hash(("JsDate", self.time))
-
-    def __repr__(self) -> str:
-        return f"JsDate({self.to_iso_string() if self.is_valid() else 'Invalid Date'})"
-
-
-# ---------------------------------------------------------------------------
 # Objects, String() and JSON.stringify
 # ---------------------------------------------------------------------------
 
@@ -337,8 +207,8 @@ def to_string(value: Any) -> str:
         return number_to_string(value)
     if isinstance(value, str):
         return value
-    if isinstance(value, JsDate):
-        return value.to_string()
+    if isinstance(value, LocalDateTime):
+        return value.text
     if isinstance(value, list):
         return ",".join("" if item is None or item is UNDEFINED else to_string(item) for item in value)
     if isinstance(value, dict):
@@ -375,8 +245,8 @@ def stringify(value: Any, indent: int | None = None, _level: int = 0) -> str | N
         return number_to_string(value)
     if isinstance(value, str):
         return _quote(value)
-    if isinstance(value, JsDate):
-        return _quote(value.to_iso_string()) if value.is_valid() else "null"
+    if isinstance(value, LocalDateTime):
+        return _quote(value.text)
     if isinstance(value, (list, tuple, dict)):
         parts = []
         if isinstance(value, dict):
@@ -410,7 +280,7 @@ def stringify_text(value: Any) -> str:
 def to_plain(value: Any) -> Any:
     """
     The value after a `JSON.parse(JSON.stringify(value))` round trip, as
-    Python data: dates become ISO strings, integral floats become ints,
+    Python data: dates become their text, integral floats become ints,
     undefined object values are dropped and object keys are in JavaScript
     order.
     """
@@ -426,8 +296,8 @@ def to_plain(value: Any) -> Any:
             if value.is_integer() and abs(value) < MAX_SAFE_INTEGER:
                 return int(value)
         return value
-    if isinstance(value, JsDate):
-        return value.to_iso_string() if value.is_valid() else None
+    if isinstance(value, LocalDateTime):
+        return value.text
     if isinstance(value, (list, tuple)):
         return [to_plain(item) for item in value]
     if isinstance(value, dict):

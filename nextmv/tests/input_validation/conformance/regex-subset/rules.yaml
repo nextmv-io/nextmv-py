@@ -1,0 +1,29 @@
+# The portable regex subset. Patterns match code points (an emoji is one
+# character); \s is the JavaScript whitespace set (it includes U+00A0 but not
+# U+0085). Every other construct is a configuration finding naming it.
+sources:
+  items:
+    file: items.csv
+rules:
+  - { name: id-format, in: items, column: id, pattern: '^v-[0-9]{1,2}$' }
+  - { name: no-space, in: items, column: code, pattern: '^\S+$' }
+  - { name: two-characters, in: items, column: text, pattern: '^.{2}$' }
+  - { name: no-whitespace, in: items, column: text, pattern: '^[^\s]+$' }
+  - { name: alternatives, in: items, column: code, pattern: '^(?:ab|a\sb)+?$' }
+  - { name: escapes, in: items, column: id, pattern: '^[\w\-]+\.?\$?$' }
+  - { name: lookahead, in: items, column: id, pattern: '^(?=v)' }
+  - { name: lookbehind, in: items, column: id, pattern: '(?<!x)v' }
+  - { name: backreference, in: items, column: id, pattern: '(v)\1' }
+  - { name: named-group, in: items, column: id, pattern: '(?<p>v)' }
+  - { name: inline-flag, in: items, column: id, pattern: '(?i)v' }
+  - { name: word-boundary, in: items, column: id, pattern: '\bv' }
+  - { name: unicode-property, in: items, column: id, pattern: '\p{L}' }
+  - { name: hex-escape, in: items, column: id, pattern: '\x76' }
+  - { name: unicode-escape, in: items, column: id, pattern: '\u0076' }
+  - { name: other-escape, in: items, column: id, pattern: '\e' }
+  - { name: empty-class, in: items, column: id, pattern: '[]' }
+  - { name: empty-negated-class, in: items, column: id, pattern: '[^]' }
+  - { name: no-minimum, in: items, column: id, pattern: 'v{,2}' }
+  - { name: nothing-to-repeat, in: items, column: id, pattern: '*v' }
+  - { name: possessive, in: items, column: id, pattern: 'v++' }
+  - { name: unbalanced, in: items, column: id, pattern: '(v' }

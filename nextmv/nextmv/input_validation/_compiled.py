@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from nextmv.input_validation._dates import UTC, Zone
 from nextmv.input_validation._json_path import PathSegment
 
 # A column is a header name or a 1-based position.
@@ -14,13 +15,17 @@ ColumnRef = int | str
 class TableSource:
     """A table: a CSV file or a sheet of an XLSX file."""
 
-    # unique per distinct (file, sheet, header_row)
+    # unique per distinct (file, sheet, header_row, delimiter, timezone)
     key: tuple
     # shown in sentences and findings: the source name, or the file (and sheet)
     label: str
     file: str
     sheet: str | None
     header_row: int
+    # the field delimiter of a CSV file; None for XLSX sheets
+    delimiter: str | None = None
+    # local dates and times are read in this zone
+    zone: Zone = UTC
 
 
 @dataclass
@@ -28,6 +33,8 @@ class JsonSource:
     """A JSON document; `file` None is the input's single JSON document."""
 
     file: str | None = None
+    # local dates and times are read in this zone
+    zone: Zone = UTC
 
 
 @dataclass

@@ -4,7 +4,7 @@ import re
 from typing import Any
 
 from nextmv.input_validation._compiled import Check, ColumnRef, CompiledRule, FieldRef, WhereCondition
-from nextmv.input_validation._js import OBJECT_PROTOTYPE_KEYS, UNDEFINED, js_round, to_string
+from nextmv.input_validation._js import UNDEFINED, js_round, to_string
 from nextmv.input_validation._json_path import format_path
 from nextmv.input_validation._location import format_column_ref
 from nextmv.input_validation._values import format_arg, format_value
@@ -121,7 +121,7 @@ def describe_rule(rule: CompiledRule) -> str:
     return sentence
 
 
-def _default_message(rule: CompiledRule, value: Any, extra: dict[str, Any]) -> str:
+def _default_message(rule: CompiledRule, value: Any, extra: dict[str, Any]) -> str:  # noqa: C901
     check = rule.check
     text = format_value(value)
     kind = check.kind
@@ -131,15 +131,17 @@ def _default_message(rule: CompiledRule, value: Any, extra: dict[str, Any]) -> s
     if kind == "type":
         return f"value {text} is not {_type_words(check.type)}"
     if kind == "range":
-        bounds = _format_bounds(check.min, check.max, check.exclusive_min, check.exclusive_max)
-        return f"value {text} is out of range {bounds}"
+        if check.min is not None and check.max is not None and not check.exclusive_min and not check.exclusive_max:
+            return f"value {text} is out of range {_format_bounds(check.min, check.max)}"
+        bounds = _describe_bounds(check.min, check.max, check.exclusive_min, check.exclusive_max)
+        return f"value {text} must be {bounds}"
     if kind == "one_of":
         return f"value {text} is not one of {', '.join(format_arg(item) for item in check.allowed)}"
     if kind == "pattern":
         return f"value {text} does not match {check.pattern}"
     if kind == "length":
         length = to_string(extra.get("length", UNDEFINED))
-        return f"length {length} of value {text} is out of range {_format_bounds(check.min, check.max)}"
+        return f"length {length} of value {text} must be {_describe_bounds(check.min, check.max)}"
     if kind == "unique":
         return f"value {text} is a duplicate (first seen {to_string(extra.get('first_seen', UNDEFINED))})"
     if kind == "count":
@@ -151,16 +153,6 @@ def _default_message(rule: CompiledRule, value: Any, extra: dict[str, Any]) -> s
     left = format_value(extra.get("left_value", UNDEFINED))
     right = format_value(extra.get("right_value", UNDEFINED))
     return f"{_format_field(check.left)} {left} is not {check.op} {_format_field(check.right)} {right}"
-
-
-def _prototype_value(key: str) -> str:
-    """How a template placeholder named after an Object.prototype member renders."""
-
-    if key == "__proto__":
-        return "{}"
-    if key == "constructor":
-        return "function Object() { [native code] }"
-    return f"function {key}() {{ [native code] }}"
 
 
 def render_message(
@@ -184,9 +176,8 @@ def render_message(
         key = match.group(1)
         if key == "value":
             return format_arg("" if value is UNDEFINED or value is None else value)
+        # placeholders are plain keys; unknown ones stay as written
         if key not in values:
-            if key in OBJECT_PROTOTYPE_KEYS:
-                return _prototype_value(key)
             return match.group(0)
         replacement = values[key]
         if replacement is UNDEFINED:

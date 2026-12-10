@@ -21,17 +21,19 @@ from nextmv.input_validation._compiled import (
     TableSource,
     WhereCondition,
 )
+from nextmv.input_validation._dates import Zone
 from nextmv.input_validation._js import UNDEFINED, js_round, stringify, to_string, trim
 from nextmv.input_validation._json_path import PathMatch, evaluate_path, get_at_path
 from nextmv.input_validation._location import (
     format_column_ref,
     get_cell_location,
+    get_column_letter,
     get_json_location,
     get_row_location,
     get_source_location,
+    is_spreadsheet,
 )
 from nextmv.input_validation._messages import describe_rule, render_message
-from nextmv.input_validation._regex import to_code_units
 from nextmv.input_validation._values import (
     apply_compare_op,
     compare_values,
@@ -50,6 +52,8 @@ class SheetPlan:
     file: str
     # None: the first sheet of an XLSX file, or the CSV file itself
     sheet: str | None = None
+    # the field delimiter of a CSV file; None for XLSX files
+    delimiter: str | None = None
 
 
 @dataclass
@@ -86,8 +90,8 @@ class _SourceState:
     rules: list[_RuleState] = field(default_factory=list)
     headers: list[str] | None = None
     columns: dict[ColumnRef, _ResolvedColumn] = field(default_factory=dict)
-    # insertion-ordered set of missing column refs
-    missing_columns: dict[ColumnRef, None] = field(default_factory=dict)
+    # column refs that are missing or ambiguous -> the finding message
+    missing_columns: dict[ColumnRef, str] = field(default_factory=dict)
     is_missing: bool = False
     is_done: bool = False
 
@@ -111,8 +115,36 @@ class _PendingExistsIn:
     path: Any = UNDEFINED
 
 
-def _sheet_key(file: str, sheet: str | None) -> tuple:
-    return (file, sheet)
+def _sheet_key(file: str, sheet: str | None, delimiter: str | None = None) -> tuple:
+    return (file, sheet, delimiter)
+
+
+# delimiters a header row that was read as a single cell may use instead
+_LIKELY_DELIMITERS = (";", "\t", "|")
+
+
+def _delimiter_hint(state: "_SourceState") -> str:
+    """A hint when a CSV header row was read as one cell that holds another delimiter."""
+
+    headers = state.headers or []
+    if state.source.delimiter is None or len(headers) != 1:
+        return ""
+    counts = [(headers[0].count(candidate), candidate) for candidate in _LIKELY_DELIMITERS]
+    count, candidate = max(counts, key=lambda item: item[0])
+    if count == 0 or candidate == state.source.delimiter:
+        return ""
+    quoted = stringify(candidate)
+    return f" (the header looks {quoted}-separated; set delimiter: {quoted})"
+
+
+def _column_list(state: "_SourceState", positions: list[int]) -> str:
+    """ "columns B and C" (XLSX) or "columns 2 and 3" (CSV)."""
+
+    names = [get_column_letter(p) if is_spreadsheet(state.source.file) else str(p) for p in positions]
+    return f"columns {', '.join(names[:-1])} and {names[-1]}"
+
+
+_WHERE_COMPARE_OPS = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
 
 
 def _get_field_refs(rule: CompiledRule) -> list[FieldRef]:
@@ -208,7 +240,7 @@ class ValidationEngine:
             return existing
         state = _SourceState(source=source)
         self._sources[source.key] = state
-        self._sheets.setdefault(_sheet_key(source.file, source.sheet), []).append(state)
+        self._sheets.setdefault(_sheet_key(source.file, source.sheet, source.delimiter), []).append(state)
         return state
 
     def get_rule_descriptions(self) -> list[dict[str, str]]:
@@ -226,17 +258,17 @@ class ValidationEngine:
         others: list[SheetPlan] = []
         for states in self._sheets.values():
             source = states[0].source
-            plan = SheetPlan(file=source.file, sheet=source.sheet)
+            plan = SheetPlan(file=source.file, sheet=source.sheet, delimiter=source.delimiter)
             is_referenced = any(state.source.key in self._referenced_columns for state in states)
             (referenced if is_referenced else others).append(plan)
         return ValidationPlan(json_files=list(self._json_rules.keys()), sheets=referenced + others)
 
     # TABLES
 
-    def sheet_missing(self, file: str, sheet: str | None, reason: str) -> None:
+    def sheet_missing(self, file: str, sheet: str | None, reason: str, delimiter: str | None = None) -> None:
         """The file or sheet could not be found or read."""
 
-        states = self._sheets.get(_sheet_key(file, sheet)) or []
+        states = self._sheets.get(_sheet_key(file, sheet, delimiter)) or []
         if not states:
             return
         source = states[0].source
@@ -256,8 +288,8 @@ class ValidationEngine:
             self._mark_references_missing(state.source.key)
         self._skip_rules_with_missing_references()
 
-    def begin_sheet(self, file: str, sheet: str | None = None) -> None:
-        states = self._sheets.get(_sheet_key(file, sheet))
+    def begin_sheet(self, file: str, sheet: str | None = None, delimiter: str | None = None) -> None:
+        states = self._sheets.get(_sheet_key(file, sheet, delimiter))
         self._active_sheet = [state for state in states if not state.is_done] if states is not None else None
 
     def row(self, row_number: int, cells: list[Any]) -> None:
@@ -307,19 +339,23 @@ class ValidationEngine:
                 header = headers[ref - 1] if ref - 1 < len(headers) else ""
                 state.columns[ref] = _ResolvedColumn(index=ref - 1, position=ref, header=header or None)
                 continue
-            try:
-                index = headers.index(ref)
-            except ValueError:
-                state.missing_columns[ref] = None
+            positions = [index + 1 for index, header in enumerate(headers) if header == ref]
+            if not positions:
+                state.missing_columns[ref] = f"column {stringify(ref)} not found{_delimiter_hint(state)}"
+            elif len(positions) > 1:
+                state.missing_columns[ref] = (
+                    f"column {stringify(ref)} is ambiguous: {_column_list(state, positions)} have this header; "
+                    "refer to it by position"
+                )
             else:
-                state.columns[ref] = _ResolvedColumn(index=index, position=index + 1, header=ref)
+                state.columns[ref] = _ResolvedColumn(index=positions[0] - 1, position=positions[0], header=ref)
 
-        for column in state.missing_columns:
+        for message in state.missing_columns.values():
             self._source_findings.append(
                 {
                     "rule": state.source.label,
                     "severity": "error",
-                    "message": f"column {stringify(column)} not found",
+                    "message": message,
                     "location": get_source_location(state.source.file, state.source.sheet),
                 }
             )
@@ -362,7 +398,7 @@ class ValidationEngine:
                     continue
                 value = self._get_cell(state, cells, column)
                 if not is_empty_value(value):
-                    reference.values.add(value_key(value))
+                    reference.values.add(value_key(value, zone=state.source.zone))
 
         for rule_state in state.rules:
             if rule_state.skipped:
@@ -374,7 +410,7 @@ class ValidationEngine:
                     return self._get_cell(state, cells, field_ref.column)
                 return UNDEFINED
 
-            if rule.where and not self._matches_where(rule.where, get_field):
+            if rule.where and not self._matches_where(rule.where, get_field, rule.target.source.zone):
                 continue
             self._check_table_row(rule_state, state, row_number, cells, get_field)
 
@@ -404,7 +440,7 @@ class ValidationEngine:
             if is_empty_value(left) or is_empty_value(right):
                 return
             rule_state.checked += 1
-            if not apply_compare_op(left, check.op, right):
+            if not apply_compare_op(left, check.op, right, rule_state.rule.target.source.zone):
                 self._fail(
                     rule_state,
                     value=left,
@@ -420,7 +456,7 @@ class ValidationEngine:
                     return
                 self._check_unique(
                     rule_state,
-                    tuple(value_key(value) for value in values),
+                    tuple(value_key(value, zone=source.zone) for value in values),
                     f"in row {row_number}",
                     value=values[0] if len(values) == 1 else values,
                     location=get_row_location(source.file, source.sheet, row_number),
@@ -433,7 +469,7 @@ class ValidationEngine:
                 prefix = f"{to_string(column)}:" if len(columns) > 1 else ""
                 self._check_unique(
                     rule_state,
-                    f"{prefix}{value_key(value)}",
+                    f"{prefix}{value_key(value, zone=source.zone)}",
                     f"in row {row_number}",
                     value=value,
                     location=cell_location(column),
@@ -492,7 +528,7 @@ class ValidationEngine:
                 continue
             for match in evaluate_path(document, check.ref.path):
                 if not is_empty_value(match.value):
-                    reference.values.add(value_key(match.value))
+                    reference.values.add(value_key(match.value, zone=check.ref.source.zone))
             reference.is_complete = True
             self._resolve_pending(key)
 
@@ -510,7 +546,7 @@ class ValidationEngine:
                         return get_at_path(element, field_ref.path)
                     return UNDEFINED
 
-                if rule.where and not self._matches_where(rule.where, get_field):
+                if rule.where and not self._matches_where(rule.where, get_field, rule.target.source.zone):
                     continue
                 self._check_json_element(state, match, display_file, get_field)
 
@@ -553,7 +589,7 @@ class ValidationEngine:
             if is_empty_value(left) or is_empty_value(right):
                 return
             rule_state.checked += 1
-            if not apply_compare_op(left, check.op, right):
+            if not apply_compare_op(left, check.op, right, rule_state.rule.target.source.zone):
                 self._fail(
                     rule_state,
                     value=left,
@@ -569,7 +605,7 @@ class ValidationEngine:
                     return
                 self._check_unique(
                     rule_state,
-                    tuple(value_key(item) for item in values),
+                    tuple(value_key(item, zone=rule_state.rule.target.source.zone) for item in values),
                     f"at {match.path}",
                     value=values[0] if len(values) == 1 else values,
                     location=location,
@@ -579,21 +615,26 @@ class ValidationEngine:
             if is_empty_value(value):
                 return
             self._check_unique(
-                rule_state, value_key(value), f"at {match.path}", value=value, location=location, path=match.path
+                rule_state,
+                value_key(value, zone=rule_state.rule.target.source.zone),
+                f"at {match.path}",
+                value=value,
+                location=location,
+                path=match.path,
             )
             return
         self._check_value(rule_state, value, location=location, path=match.path)
 
     # CHECKS
 
-    def _matches_where(self, condition: WhereCondition, get_field) -> bool:  # noqa: C901
+    def _matches_where(self, condition: WhereCondition, get_field, zone: Zone) -> bool:  # noqa: C901
         kind = condition.kind
         if kind == "all":
-            return all(self._matches_where(item, get_field) for item in condition.conditions)
+            return all(self._matches_where(item, get_field, zone) for item in condition.conditions)
         if kind == "any":
-            return any(self._matches_where(item, get_field) for item in condition.conditions)
+            return any(self._matches_where(item, get_field, zone) for item in condition.conditions)
         if kind == "not":
-            return not self._matches_where(condition.condition, get_field)
+            return not self._matches_where(condition.condition, get_field, zone)
         if kind == "empty":
             is_empty = is_empty_for_required(get_field(condition.field))
             return is_empty if condition.empty else not is_empty
@@ -603,19 +644,13 @@ class ValidationEngine:
             return False
         op = condition.op
         if op == "equals":
-            return values_equal(value, condition.value)
+            return values_equal(value, condition.value, zone=zone)
         if op == "not_equals":
-            return not values_equal(value, condition.value)
+            return not values_equal(value, condition.value, zone=zone)
         if op == "one_of":
-            return any(values_equal(value, item) for item in condition.value)
-        if op == "gt":
-            return apply_compare_op(value, ">", condition.value)
-        if op == "gte":
-            return apply_compare_op(value, ">=", condition.value)
-        if op == "lt":
-            return apply_compare_op(value, "<", condition.value)
-        if op == "lte":
-            return apply_compare_op(value, "<=", condition.value)
+            return any(values_equal(value, item, zone=zone) for item in condition.value)
+        if op in _WHERE_COMPARE_OPS:
+            return apply_compare_op(value, _WHERE_COMPARE_OPS[op], condition.value, zone)
         return False
 
     def _check_value(  # noqa: C901
@@ -627,6 +662,7 @@ class ValidationEngine:
         path: Any = UNDEFINED,
     ) -> None:
         check = rule_state.rule.check
+        zone = rule_state.rule.target.source.zone
         if check.kind == "required":
             rule_state.checked += 1
             if is_empty_for_required(value):
@@ -645,20 +681,20 @@ class ValidationEngine:
             passed = is_of_type(value, check.type, check.strict)
         elif kind == "range":
             if check.min is not None:
-                order = compare_values(value, check.min)
+                order = compare_values(value, check.min, zone)
                 passed = order is not None and (order > 0 if check.exclusive_min else order >= 0)
             if passed and check.max is not None:
-                order = compare_values(value, check.max)
+                order = compare_values(value, check.max, zone)
                 passed = order is not None and (order < 0 if check.exclusive_max else order <= 0)
         elif kind == "one_of":
-            passed = any(values_equal(value, item, check.case_insensitive) for item in check.allowed)
+            passed = any(values_equal(value, item, check.case_insensitive, zone) for item in check.allowed)
         elif kind == "pattern":
             if isinstance(value, str):
                 text = value
             else:
                 finding_value = to_finding_value(value)
                 text = "" if finding_value is None or finding_value is UNDEFINED else to_string(finding_value)
-            passed = check.regex.search(to_code_units(text)) is not None
+            passed = check.regex.search(text) is not None
         elif kind == "length":
             length = get_length(value)
             extra = {"length": length}
@@ -666,7 +702,7 @@ class ValidationEngine:
         elif kind == "exists_in":
             key = _reference_key(check.ref)
             reference = self._references[key]
-            lookup = value_key(value)
+            lookup = value_key(value, zone=zone)
             if not reference.is_complete:
                 self._pending.setdefault(key, []).append(
                     _PendingExistsIn(
@@ -778,7 +814,7 @@ class ValidationEngine:
                     if source.sheet
                     else f"file {stringify(source.file)} not found"
                 )
-                self.sheet_missing(source.file, source.sheet, reason)
+                self.sheet_missing(source.file, source.sheet, reason, source.delimiter)
         for key, reference in list(self._references.items()):
             if not reference.is_complete and not reference.is_missing:
                 reference.is_complete = True
@@ -786,8 +822,11 @@ class ValidationEngine:
 
         results: list[tuple[int, dict[str, Any]]] = []
         rule_findings: list[dict[str, Any]] = []
+        # every failing value counts, also those beyond max_findings; a
+        # finding about the rules or a source counts once
         errors = 0
         warnings = 0
+        failed_rules = 0
 
         for finding in [*self.compiled.config_findings, *self._source_findings]:
             if finding["severity"] == "error":
@@ -811,10 +850,11 @@ class ValidationEngine:
             if passed and failed > 0:
                 severity = "warning"
             if not state.skipped and failed > 0:
+                failed_rules += 1
                 if severity == "error":
-                    errors += 1
+                    errors += failed
                 else:
-                    warnings += 1
+                    warnings += failed
 
             result: dict[str, Any] = {
                 "rule": rule.name,
@@ -851,7 +891,7 @@ class ValidationEngine:
         # in the order the rules are defined (a stable sort, like Array.sort)
         results.sort(key=lambda item: item[0])
         return {
-            "summary": {"errors": errors, "warnings": warnings},
+            "summary": {"errors": errors, "warnings": warnings, "failed_rules": failed_rules},
             "rules": [result for _, result in results],
             "findings": [*self.compiled.config_findings, *self._source_findings, *rule_findings],
         }

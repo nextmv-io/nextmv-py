@@ -153,8 +153,9 @@ def check_run_input(
     print_report(report, max_lines=20)
     if report.blocking:
         error(
-            f"Input validation failed: {report.errors} rule(s) found errors, so the run was not created. "
+            f"Input validation failed with {report.errors} error(s) in {report.failed_rules} rule(s), "
+            "so the run was not created. "
             "Fix the input, or pass --skip-validation to create the run anyway."
         )
 
-    warning(f"Input validation: {report.errors} rule(s) found errors and {report.warnings} found warnings.")
+    warning(f"Input validation found {report.errors} error(s) and {report.warnings} warning(s).")

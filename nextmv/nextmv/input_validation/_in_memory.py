@@ -48,10 +48,10 @@ def run_in_memory(
             engine.json(file, json[file])
 
     for sheet_plan in plan.sheets:
-        file, sheet = sheet_plan.file, sheet_plan.sheet
+        file, sheet, delimiter = sheet_plan.file, sheet_plan.sheet, sheet_plan.delimiter
         file_data = (tables or {}).get(file)
         if file_data is None:
-            engine.sheet_missing(file, sheet, f"file {stringify(file)} not found")
+            engine.sheet_missing(file, sheet, f"file {stringify(file)} not found", delimiter)
             continue
         if isinstance(file_data, list):
             table = file_data
@@ -59,9 +59,9 @@ def run_in_memory(
             sheet_name = sheet if sheet is not None else next(iter(file_data), None)
             table = None if sheet_name is None else file_data.get(sheet_name)
             if table is None:
-                engine.sheet_missing(file, sheet, f"sheet {stringify_text(sheet)} not found")
+                engine.sheet_missing(file, sheet, f"sheet {stringify_text(sheet)} not found", delimiter)
                 continue
-        engine.begin_sheet(file, sheet)
+        engine.begin_sheet(file, sheet, delimiter)
         for index, cells in enumerate(table):
             engine.row(index + 1, list(cells))
         engine.end_sheet()

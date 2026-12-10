@@ -1,0 +1,105 @@
+{
+  "summary": {
+    "errors": 5,
+    "warnings": 0,
+    "failed_rules": 3
+  },
+  "rules": [
+    {
+      "rule": "at-most-noon-berlin",
+      "passed": false,
+      "checked": 8,
+      "failed": 3,
+      "failed_percent": 37.5,
+      "reported": 3
+    },
+    {
+      "rule": "is-datetime",
+      "passed": false,
+      "checked": 8,
+      "failed": 1,
+      "failed_percent": 12.5,
+      "reported": 1
+    },
+    {
+      "rule": "unique-instant",
+      "passed": false,
+      "checked": 8,
+      "failed": 1,
+      "failed_percent": 12.5,
+      "reported": 1
+    }
+  ],
+  "findings": [
+    {
+      "rule": "at-most-noon-berlin",
+      "severity": "error",
+      "message": "value \"2026-07-01T12:00:01\" must be at most 2026-07-01T10:00Z",
+      "value": "2026-07-01T12:00:01",
+      "location": {
+        "file": "input.xlsx",
+        "sheet": "events",
+        "display": "input.xlsx, sheet \"events\", row 4, column B (\"at\")",
+        "row": 4,
+        "column": 2,
+        "header": "at"
+      }
+    },
+    {
+      "rule": "at-most-noon-berlin",
+      "severity": "error",
+      "message": "value \"2026-07-01T12:00:00.01\" must be at most 2026-07-01T10:00Z",
+      "value": "2026-07-01T12:00:00.01",
+      "location": {
+        "file": "input.xlsx",
+        "sheet": "events",
+        "display": "input.xlsx, sheet \"events\", row 5, column B (\"at\")",
+        "row": 5,
+        "column": 2,
+        "header": "at"
+      }
+    },
+    {
+      "rule": "at-most-noon-berlin",
+      "severity": "error",
+      "message": "value 46204 must be at most 2026-07-01T10:00Z",
+      "value": 46204,
+      "location": {
+        "file": "input.xlsx",
+        "sheet": "events",
+        "display": "input.xlsx, sheet \"events\", row 6, column B (\"at\")",
+        "row": 6,
+        "column": 2,
+        "header": "at"
+      }
+    },
+    {
+      "rule": "is-datetime",
+      "severity": "error",
+      "message": "value 46204 is not a datetime",
+      "value": 46204,
+      "location": {
+        "file": "input.xlsx",
+        "sheet": "events",
+        "display": "input.xlsx, sheet \"events\", row 6, column B (\"at\")",
+        "row": 6,
+        "column": 2,
+        "header": "at"
+      }
+    },
+    {
+      "rule": "unique-instant",
+      "severity": "error",
+      "message": "value \"2026-03-29T03:30\" is a duplicate (first seen in row 8)",
+      "value": "2026-03-29T03:30",
+      "location": {
+        "file": "input.xlsx",
+        "sheet": "events",
+        "display": "input.xlsx, sheet \"events\", row 9, column B (\"at\")",
+        "row": 9,
+        "column": 2,
+        "header": "at"
+      }
+    }
+  ]
+}

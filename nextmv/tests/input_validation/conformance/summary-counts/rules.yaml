@@ -1,0 +1,15 @@
+# summary.errors and summary.warnings count failing values by severity, also
+# those beyond max_findings; a finding about the rules counts once.
+# summary.failed_rules counts rules with at least one failure. A rule that
+# passes thanks to "mostly" reports its failures as warnings.
+max_findings: 2
+colour: red
+sources:
+  orders:
+    file: orders.csv
+rules:
+  - { name: qty-error, in: orders, column: qty, range: [0, 10] }
+  - { name: qty-warning, in: orders, column: qty, range: [0, 20], severity: warning }
+  - { name: qty-mostly, in: orders, column: qty, range: [0, 30], mostly: 0.5 }
+  - { name: id-ok, in: orders, column: id, required: true }
+  - { name: few-orders, in: orders, count: { max: 3 } }

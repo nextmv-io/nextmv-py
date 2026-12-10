@@ -1,0 +1,20 @@
+# Source names, exists_in sources, message placeholders and JSON path keys are
+# plain names: they never resolve to built-in properties of an implementation
+# (for example JavaScript's Object.prototype).
+sources:
+  stops:
+    file: stops.csv
+rules:
+  - { name: source-tostring, in: toString, column: id, required: true }
+  - name: exists-in-constructor
+    in: stops
+    column: id
+    exists_in: { in: constructor, column: id }
+  - name: template-placeholders
+    in: stops
+    column: id
+    one_of: [s1]
+    message: "{value} {constructor} {toString} {__proto__} {hasOwnProperty} {column}"
+  - { name: path-constructor, in: { file: data.json }, path: '.constructor', required: true }
+  - { name: path-proto, in: { file: data.json }, path: '["__proto__"].limit', range: [0, 10] }
+  - { name: path-tostring, in: { file: data.json }, path: '.stops[*].toString', required: true }

@@ -1,0 +1,21 @@
+# Strict dates: YYYY-MM-DD, and YYYY-MM-DD[T| ]HH:MM[:SS[.f]] with an optional
+# Z or ±HH:MM. Years 0001-9999, real calendar dates and times only. Anything
+# else is not a date or datetime, so it also fails a range with date bounds.
+sources:
+  dates:
+    file: dates.csv
+rules:
+  - name: is-date
+    in: dates
+    where: { column: kind, equals: date }
+    column: value
+    type: date
+  - name: is-datetime
+    in: dates
+    where: { column: kind, equals: datetime }
+    column: value
+    type: datetime
+  - name: from-2000
+    in: dates
+    column: value
+    range: { min: "2000-01-01" }

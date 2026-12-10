@@ -91,7 +91,7 @@ def test_xlsx_reads_sheets_shared_strings_numbers_booleans_gaps_and_dates(tmp_pa
     rows = read_rows(path, "stops")
     assert rows[0] == (1, ["id", "lon", "ok", "day"])
     assert rows[1][1][:3] == ["a", 1.5, True]
-    assert rows[1][1][3].to_iso_string() == "2024-01-02T00:00:00.000Z"
+    assert rows[1][1][3].text == "2024-01-02"
     assert rows[-1][0] == 4
     assert rows[-1][1][0] == "b"
     assert rows[-1][1][2] is False
@@ -121,8 +121,8 @@ def test_xlsx_dates_and_numbers_in_findings(tmp_path):
         [("input.xlsx", path)],
     )
     assert [(f["value"], f["message"]) for f in report.findings] == [
-        ("2026-12-01T09:00:00.000Z", 'value "2026-12-01T09:00:00.000Z" is out of range [, 2026-11-30]'),
-        ("2026-12-01", 'value "2026-12-01" is out of range [, 2026-11-30]'),
+        ("2026-12-01T09:00", 'value "2026-12-01T09:00" must be at most 2026-11-30'),
+        ("2026-12-01", 'value "2026-12-01" must be at most 2026-11-30'),
         (200, "value 200 is out of range [0, 10]"),
         (90.00200000000001, "value 90.00200000000001 is out of range [0, 10]"),
     ]
@@ -141,7 +141,7 @@ def test_xlsx_1904_dates(tmp_path):
     path = tmp_path / "mac.xlsx"
     workbook.save(path)
     rows = read_rows(path, "s")
-    assert rows[1][1][0].to_iso_string() == "2024-01-02T00:00:00.000Z"
+    assert rows[1][1][0].text == "2024-01-02"
 
 
 def test_missing_file_sheet_and_unreadable_workbook(tmp_path):
@@ -236,8 +236,10 @@ def test_validate_document_and_manifest_rules():
     report = validate_document(rules, '{"stops": [{"lon": 190.2}, {"lon": -181}]}', name="run.json")
     assert isinstance(report, ValidationReport)
     assert report.enforce == "block"
-    assert report.errors == 1
+    # both failing values count, also the one beyond max_findings
+    assert report.errors == 2
     assert report.warnings == 0
+    assert report.failed_rules == 1
     assert report.blocking
     assert report.to_dict()["rules"][0] == {
         "rule": "lon",
@@ -306,7 +308,7 @@ def test_format_report():
             "✖ lon  input.json, .stops[0].lon: value 190.2 is out of range [-180, 180]",
             "⚠ id  input.json, .stops[0].id: value is missing",
             "… 2 more failures not listed (max_findings) in: lon, id",
-            "1 error, 1 warning",
+            "2 errors, 2 warnings in 2 rules",
         ]
     )
     assert format_report(report, max_lines=1).splitlines()[1] == "… 1 more finding not shown"
@@ -318,12 +320,12 @@ def test_to_json_is_written_like_json_stringify():
         '{"v": [2.0, 1e21, 1e-7]}',
     )
     assert report.to_json() == (
-        '{"summary":{"errors":1,"warnings":1},"rules":[{"rule":"n","passed":false,"checked":3,"failed":2,'
+        '{"summary":{"errors":2,"warnings":1,"failed_rules":1},"rules":[{"rule":"n","passed":false,"checked":3,"failed":2,'
         '"failed_percent":66.67,"reported":2}],"findings":[{"rule":"validation","severity":"warning",'
         '"message":"validation uses unsupported key colour"},{"rule":"n","severity":"error",'
-        '"message":"value 2 is out of range [, 1]","value":2,"location":{"file":"input.json","path":".v[0]",'
-        '"display":"input.json, .v[0]"}},{"rule":"n","severity":"error","message":"value 1e+21 is out of range [, 1]",'
+        '"message":"value 2 must be at most 1","value":2,"location":{"file":"input.json","path":".v[0]",'
+        '"display":"input.json, .v[0]"}},{"rule":"n","severity":"error","message":"value 1e+21 must be at most 1",'
         '"value":1e+21,"location":{"file":"input.json","path":".v[1]","display":"input.json, .v[1]"}}]}'
     )
-    assert report.to_json(indent=2).startswith('{\n  "summary": {\n    "errors": 1,')
+    assert report.to_json(indent=2).startswith('{\n  "summary": {\n    "errors": 2,')
     assert format_report(report).splitlines()[0] == "⚠ validation  validation uses unsupported key colour"

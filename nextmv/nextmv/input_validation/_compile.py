@@ -23,8 +23,8 @@ from nextmv.input_validation._compiled import (
     TableSource,
     WhereCondition,
 )
+from nextmv.input_validation._dates import DEFAULT_TIMEZONE, UTC, TimeZoneError, Zone, get_zone
 from nextmv.input_validation._js import (
-    OBJECT_PROTOTYPE_KEYS,
     UNDEFINED,
     is_finite_number,
     is_integer_number,
@@ -37,7 +37,7 @@ from nextmv.input_validation._js import (
     truthy,
 )
 from nextmv.input_validation._json_path import PathSyntaxError, parse_path
-from nextmv.input_validation._regex import RegexSyntaxError, compile_pattern, get_regex_unsupported_reason
+from nextmv.input_validation._regex import PatternError, compile_pattern
 from nextmv.input_validation._values import COMPARE_OPS, VALUE_TYPES
 
 DEFAULT_ENFORCE = "warn"
@@ -61,14 +61,13 @@ _RULE_KEYS = {
     "strict_type",
     "case_insensitive",
 }
-_TOP_LEVEL_KEYS = {"enforce", "max_findings", "sources", "rules"}
-_SOURCE_KEYS = {"file", "sheet", "header_row", "columns"}
+_TOP_LEVEL_KEYS = {"enforce", "max_findings", "timezone", "sources", "rules"}
+_SOURCE_KEYS = {"file", "sheet", "header_row", "delimiter", "timezone", "columns"}
+DEFAULT_DELIMITER = ","
 _SHORTHAND_MODIFIER_KEYS = {"severity", "message", "description", "where", "mostly", "strict_type", "case_insensitive"}
 _WHERE_OPS = ["equals", "not_equals", "one_of", "gt", "gte", "lt", "lte"]
 _NEEDS_VALUE = ["type", "range", "one_of", "pattern", "length", "exists_in"]
 _DIGITS = re.compile(r"[0-9]+")
-# stands in for a function inherited from Object.prototype
-_PROTOTYPE_FUNCTION = object()
 
 
 class RuleError(Exception):
@@ -102,18 +101,26 @@ class _Context:
         self.sources: dict[str, Any] = {}
         self.table_sources: dict[tuple, TableSource] = {}
         self.findings: list[dict[str, Any]] = []
+        # the top-level time zone
+        self.zone: Zone = UTC
 
     def warn(self, rule: str, message: str) -> None:
         self.findings.append({"rule": rule, "severity": "warning", "message": message})
 
 
-def _get_table_source(context: _Context, file: str, sheet: str | None, header_row: int, label: str) -> TableSource:
-    sheet = None if get_file_extension(file) == "csv" else sheet
-    key = (file, sheet, header_row)
+def _get_table_source(
+    context: _Context, file: str, sheet: str | None, header_row: int, delimiter: str, zone: Zone, label: str
+) -> TableSource:
+    is_csv = get_file_extension(file) == "csv"
+    sheet = None if is_csv else sheet
+    delimiter = delimiter if is_csv else None
+    key = (file, sheet, header_row, delimiter, zone.name)
     existing = context.table_sources.get(key)
     if existing:
         return existing
-    source = TableSource(key=key, label=label, file=file, sheet=sheet, header_row=header_row)
+    source = TableSource(
+        key=key, label=label, file=file, sheet=sheet, header_row=header_row, delimiter=delimiter, zone=zone
+    )
     context.table_sources[key] = source
     return source
 
@@ -126,51 +133,77 @@ def _parse_header_row(value: Any) -> int:
     raise RuleError(f"header_row must be a whole number, got {to_string(value)}")
 
 
-def _resolve_in(context: _Context, value: Any, has_path: bool) -> tuple[str, Any]:  # noqa: C901
+def parse_timezone(value: Any) -> Zone | None:
+    """The zone named by `value`, or None if it is not an IANA time zone name."""
+
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return get_zone(value)
+    except TimeZoneError:
+        return None
+
+
+def _source_zone(context: _Context, source: dict, owner: str) -> Zone:
+    raw = _get(source, "timezone")
+    if raw is UNDEFINED:
+        return context.zone
+    zone = parse_timezone(raw)
+    if zone is None:
+        raise RuleError(f"{owner} has an invalid timezone {stringify_text(raw)}")
+    return zone
+
+
+def _source_delimiter(source: dict, owner: str) -> str:
+    raw = _get(source, "delimiter")
+    if raw is UNDEFINED:
+        return DEFAULT_DELIMITER
+    if not isinstance(raw, str) or len(raw) != 1 or raw in '"\r\n':
+        raise RuleError(f"{owner} has an invalid delimiter {stringify_text(raw)} (it must be one character)")
+    return raw
+
+
+def _resolve_source(context: _Context, source: dict, owner: str, label: str) -> tuple[str, Any]:
+    file = _get(source, "file")
+    zone = _source_zone(context, source, owner)
+    if is_json_file(file):
+        return "json", JsonSource(file=file, zone=zone)
+    sheet = _get(source, "sheet")
+    return "table", _get_table_source(
+        context,
+        file,
+        sheet if isinstance(sheet, str) else None,
+        _parse_header_row(_get(source, "header_row")),
+        _source_delimiter(source, owner),
+        zone,
+        label,
+    )
+
+
+def _resolve_in(context: _Context, value: Any, has_path: bool) -> tuple[str, Any]:
     if value is UNDEFINED:
         if has_path:
-            return "json", JsonSource()
+            return "json", JsonSource(zone=context.zone)
         raise RuleError('the rule selects no data (add "in" or "path")')
     if isinstance(value, str):
-        if value in context.sources:
-            named = context.sources[value]
-        elif value in OBJECT_PROTOTYPE_KEYS:
-            named = _PROTOTYPE_FUNCTION
-        else:
-            named = UNDEFINED
-        if named is _PROTOTYPE_FUNCTION or truthy(named):
+        # source names are plain keys of "sources"
+        named = context.sources[value] if value in context.sources else UNDEFINED
+        if truthy(named):
             file = _get(named, "file")
             if not isinstance(file, str) or not file:
                 raise RuleError(f'source "{value}" has no file')
-            if is_json_file(file):
-                return "json", JsonSource(file=file)
-            sheet = _get(named, "sheet")
-            return "table", _get_table_source(
-                context,
-                file,
-                sheet if isinstance(sheet, str) else None,
-                _parse_header_row(_get(named, "header_row")),
-                value,
-            )
+            return _resolve_source(context, named, f'source "{value}"', value)
         # a file name used directly
         if is_json_file(value):
-            return "json", JsonSource(file=value)
+            return "json", JsonSource(file=value, zone=context.zone)
         raise RuleError(f'source "{value}" is not defined in sources')
     if is_record(value):
         file = _get(value, "file")
         sheet = _get(value, "sheet")
         if not isinstance(file, str) or not file:
             raise RuleError('"in" needs a file')
-        if is_json_file(file):
-            return "json", JsonSource(file=file)
         label = f"{file} › {sheet}" if isinstance(sheet, str) else file
-        return "table", _get_table_source(
-            context,
-            file,
-            sheet if isinstance(sheet, str) else None,
-            _parse_header_row(_get(value, "header_row")),
-            label,
-        )
+        return _resolve_source(context, value, '"in"', label)
     raise RuleError('"in" must be a source name or {file, sheet}')
 
 
@@ -238,7 +271,7 @@ def _present(value: Any) -> Any:
     return None if value is None or value is UNDEFINED else value
 
 
-def _parse_bounds(value: Any, name: str, allow_non_numeric: bool) -> tuple[Any, Any]:
+def _parse_bounds(value: Any, name: str) -> tuple[Any, Any]:
     """(min, max), None where a bound is not given."""
 
     if isinstance(value, list):
@@ -247,8 +280,6 @@ def _parse_bounds(value: Any, name: str, allow_non_numeric: bool) -> tuple[Any, 
         return _present(value[0]), _present(value[1])
     if is_record(value):
         return _present(_get(value, "min")), _present(_get(value, "max"))
-    if not allow_non_numeric:
-        raise RuleError(f'"{name}" must be {{min, max}}')
     raise RuleError(f'"{name}" must be [min, max] or {{min, max}}')
 
 
@@ -276,7 +307,7 @@ def _parse_check(kind: str, arg: Any, rule: dict, target_kind: str, context: _Co
         return Check(kind=kind, type=arg, strict=target_kind == "json" and _get(rule, "strict_type") is True)
 
     if kind == "range":
-        minimum, maximum = _parse_bounds(arg, "range", True)
+        minimum, maximum = _parse_bounds(arg, "range")
         exclusive_min = False
         exclusive_max = False
         if is_record(arg):
@@ -307,17 +338,14 @@ def _parse_check(kind: str, arg: Any, rule: dict, target_kind: str, context: _Co
     if kind == "pattern":
         if not isinstance(arg, str):
             raise RuleError('"pattern" must be a string')
-        reason = get_regex_unsupported_reason(arg)
-        if reason:
-            raise RuleError(f'"pattern" uses {reason}, which is not supported')
         try:
             regex = compile_pattern(arg)
-        except RegexSyntaxError:
-            raise RuleError('"pattern" is not a valid regular expression') from None
+        except PatternError as error:
+            raise RuleError(f'"pattern" {error}') from None
         return Check(kind=kind, pattern=arg, regex=regex)
 
     if kind in ("length", "count"):
-        minimum, maximum = _parse_bounds(arg, kind, False)
+        minimum, maximum = _parse_bounds(arg, kind)
         if minimum is None and maximum is None:
             raise RuleError(f'"{kind}" needs a min or a max')
         return Check(
@@ -558,10 +586,25 @@ def compile_validation(raw: Any) -> CompiledValidation:  # noqa: C901
     max_findings = DEFAULT_MAX_FINDINGS
     raw_max = _get(raw, "max_findings")
     if raw_max is not UNDEFINED:
-        if is_integer_number(raw_max) and raw_max >= 0:
+        if is_integer_number(raw_max) and raw_max >= 1:
             max_findings = int(raw_max) if raw_max < 2**63 else raw_max
         else:
-            context.warn(CONFIG_RULE_NAME, f"validation has an invalid max_findings; using {DEFAULT_MAX_FINDINGS}")
+            context.warn(
+                CONFIG_RULE_NAME,
+                f"validation has an invalid max_findings {stringify_text(raw_max)} (it must be a positive whole "
+                f"number); using {DEFAULT_MAX_FINDINGS}",
+            )
+
+    raw_zone = _get(raw, "timezone")
+    if raw_zone is not UNDEFINED:
+        zone = parse_timezone(raw_zone)
+        if zone is None:
+            context.warn(
+                CONFIG_RULE_NAME,
+                f"validation has an invalid timezone {stringify_text(raw_zone)}; using {DEFAULT_TIMEZONE}",
+            )
+        else:
+            context.zone = zone
 
     raw_sources = _get(raw, "sources")
     if raw_sources is not UNDEFINED:

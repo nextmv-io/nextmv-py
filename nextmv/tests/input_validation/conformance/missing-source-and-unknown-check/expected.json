@@ -1,7 +1,8 @@
 {
   "summary": {
     "errors": 2,
-    "warnings": 1
+    "warnings": 1,
+    "failed_rules": 0
   },
   "rules": [
     {

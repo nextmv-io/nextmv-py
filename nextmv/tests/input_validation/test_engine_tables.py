@@ -1,7 +1,7 @@
 """Checks on tables (CSV files and XLSX sheets), run on in-memory rows."""
 
+from nextmv.input_validation._dates import LocalDateTime
 from nextmv.input_validation._in_memory import run_in_memory
-from nextmv.input_validation._js import JsDate, date_utc
 
 SOURCES = {"stops": {"file": "input.csv"}}
 
@@ -47,15 +47,22 @@ def test_type_supports_every_type():
 def test_type_datetime():
     report = run(
         [{"name": "d", "in": "stops", "column": "v", "type": "datetime"}],
-        [["v"], ["2024-01-31T10:00:00Z"], ["2024-01-31 10:00"], ["2024-01-31T10:00:00.5+0100"], ["2024-01-31"]],
+        [
+            ["v"],
+            ["2024-01-31T10:00:00Z"],
+            ["2024-01-31 10:00"],
+            ["2024-01-31T10:00:00.5+01:00"],
+            ["2024-01-31"],
+            ["2024-01-31T10:00:00.5+0100"],
+        ],
     )
-    assert [f["value"] for f in report["findings"]] == ["2024-01-31"]
+    assert [f["value"] for f in report["findings"]] == ["2024-01-31", "2024-01-31T10:00:00.5+0100"]
 
 
 def test_type_accepts_native_excel_dates():
     report = run(
         [{"name": "d", "in": "stops", "column": "d", "type": "date"}],
-        [["d"], [JsDate(date_utc(2024, 0, 2))], ["2024-01-03"]],
+        [["d"], [LocalDateTime(2024, 1, 2)], ["2024-01-03"]],
     )
     assert report["rules"][0]["checked"] == 2
     assert report["rules"][0]["failed"] == 0
@@ -73,8 +80,8 @@ def test_range_handles_bounds_exclusive_bounds_and_dates():
     assert messages(report) == [
         "value 190.2 is out of range [-180, 180]",
         'value "abc" is out of range [-180, 180]',
-        "value 0 is out of range (0, ]",
-        'value "abc" is out of range (0, ]',
+        "value 0 must be greater than 0",
+        'value "abc" must be greater than 0',
         'value "2025-01-01" is out of range [2024-01-01, 2024-12-31]',
     ]
 
@@ -84,16 +91,19 @@ def test_range_exclusive_bound_values():
         [{"name": "r", "in": "stops", "column": "v", "range": {"exclusive_min": 0, "exclusive_max": 10}}],
         [["v"], [0], [5], [10]],
     )
-    assert messages(report) == ["value 0 is out of range (0, 10)", "value 10 is out of range (0, 10)"]
+    assert messages(report) == [
+        "value 0 must be greater than 0 and less than 10",
+        "value 10 must be greater than 0 and less than 10",
+    ]
 
 
 def test_range_on_native_dates():
     report = run(
         [{"name": "r", "in": "stops", "column": "d", "range": {"max": "2026-11-30"}}],
-        [["d"], [JsDate(date_utc(2026, 11, 1, 9))], [JsDate(date_utc(2026, 10, 1))]],
+        [["d"], [LocalDateTime(2026, 12, 1, 9)], [LocalDateTime(2026, 11, 1)]],
     )
-    assert report["findings"][0]["value"] == "2026-12-01T09:00:00.000Z"
-    assert messages(report) == ['value "2026-12-01T09:00:00.000Z" is out of range [, 2026-11-30]']
+    assert report["findings"][0]["value"] == "2026-12-01T09:00"
+    assert messages(report) == ['value "2026-12-01T09:00" must be at most 2026-11-30']
 
 
 def test_one_of_supports_case_insensitive():
@@ -126,8 +136,8 @@ def test_pattern_matches_and_rejects_lookaround_and_backreferences():
         [["v"], ["v-1"], ["x-2"]],
     )
     assert report["rules"][0]["failed"] == 1
-    assert '"pattern" uses a lookahead, which is not supported' in messages(report)
-    assert '"pattern" uses a backreference, which is not supported' in messages(report)
+    assert '"pattern" uses a lookahead "(?=", which is not supported' in messages(report)
+    assert '"pattern" uses a backreference "\\1", which is not supported' in messages(report)
     assert next(r for r in report["rules"] if r["rule"] == "look")["skipped"] is True
 
 
@@ -137,7 +147,7 @@ def test_length_counts_characters():
         [["v"], ["a"], ["ab"], ["abcd"], ["äö"]],
     )
     assert report["rules"][0]["failed"] == 2
-    assert messages(report)[0] == 'length 1 of value "a" is out of range [2, 3]'
+    assert messages(report)[0] == 'length 1 of value "a" must be between 2 and 3'
 
 
 def test_unique_reports_the_first_occurrence_also_by_several_columns():
@@ -301,7 +311,7 @@ def test_mostly_passes_the_rule_but_still_reports_the_failures_as_warnings():
     assert report["rules"][0]["checked"] == 100
     assert report["rules"][0]["failed"] == 1
     assert report["findings"][0]["severity"] == "warning"
-    assert report["summary"] == {"errors": 0, "warnings": 1}
+    assert report["summary"] == {"errors": 0, "warnings": 1, "failed_rules": 1}
 
 
 def test_mostly_fails_the_rule_below_the_threshold():
@@ -496,7 +506,7 @@ def test_invalid_top_level_values_are_warnings():
     report = run_in_memory({"enforce": "maybe", "max_findings": -1, "sources": [], "rules": {}})
     assert messages(report) == [
         'validation uses unsupported enforce "maybe"; using warn',
-        "validation has an invalid max_findings; using 100",
+        "validation has an invalid max_findings -1 (it must be a positive whole number); using 100",
         '"sources" must be an object',
         '"rules" must be a list',
     ]

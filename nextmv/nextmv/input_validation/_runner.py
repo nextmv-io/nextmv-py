@@ -71,18 +71,17 @@ def _read_text(path: str | os.PathLike) -> str:
 
 def normalize_config(value: Any) -> Any:
     """
-    The rules as the reference implementation sees them after reading YAML:
-    object keys are strings, dates are ISO strings, and integers are float64.
+    The rules as a YAML 1.2 reader gives them: object keys are strings, dates
+    and datetimes are strings (in the date format of the rules), and integers
+    are float64.
     """
 
     if isinstance(value, dict):
         return {_normalize_key(key): normalize_config(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
         return [normalize_config(item) for item in value]
-    if isinstance(value, datetime.datetime):
-        return value.isoformat()
-    if isinstance(value, datetime.date):
-        return value.isoformat()
+    if isinstance(value, (datetime.datetime, datetime.date)):
+        return _date_text(value)
     if isinstance(value, int) and not isinstance(value, bool) and abs(value) >= MAX_SAFE_INTEGER:
         try:
             return float(value)
@@ -91,11 +90,34 @@ def normalize_config(value: Any) -> Any:
     return value
 
 
+def _date_text(value: datetime.date) -> str:
+    """
+    A date or datetime that a YAML reader converted, written back in the
+    date format of the rules (YAML writes datetimes with seconds).
+    """
+
+    if not isinstance(value, datetime.datetime):
+        return value.isoformat()
+    text = value.strftime("%Y-%m-%dT%H:%M:%S")
+    if value.microsecond:
+        text += f".{value.microsecond:06d}".rstrip("0")
+    offset = value.utcoffset()
+    if offset is not None:
+        seconds = int(offset.total_seconds())
+        if seconds == 0:
+            text += "Z"
+        else:
+            sign = "+" if seconds > 0 else "-"
+            minutes = abs(seconds) // 60
+            text += f"{sign}{minutes // 60:02d}:{minutes % 60:02d}"
+    return text
+
+
 def _normalize_key(key: Any) -> str:
     if isinstance(key, str):
         return key
     if isinstance(key, (datetime.date, datetime.datetime)):
-        return key.isoformat()
+        return _date_text(key)
     if key is None:
         return ""
     return to_string(key)
@@ -145,10 +167,10 @@ def _run_sheets(  # noqa: C901
     workbooks: dict[str, XlsxWorkbook] = {}
     try:
         for plan in engine.get_plan().sheets:
-            rule_file, sheet = plan.file, plan.sheet
+            rule_file, sheet, delimiter = plan.file, plan.sheet, plan.delimiter
             file = find_input_file(files, rule_file)
             if file is None:
-                engine.sheet_missing(rule_file, sheet, _not_found(rule_file))
+                engine.sheet_missing(rule_file, sheet, _not_found(rule_file), delimiter)
                 next_step()
                 continue
 
@@ -158,16 +180,16 @@ def _run_sheets(  # noqa: C901
                     try:
                         workbook = XlsxWorkbook(file.path)
                     except XlsxReadError as error:
-                        engine.sheet_missing(rule_file, sheet, f"{rule_file} could not be read: {error}")
+                        engine.sheet_missing(rule_file, sheet, f"{rule_file} could not be read: {error}", delimiter)
                         next_step()
                         continue
                     workbooks[file.full_name] = workbook
                 sheet_name = sheet if sheet is not None else (workbook.sheet_names[0] if workbook.sheet_names else None)
                 if not sheet_name or not workbook.has_sheet(sheet_name):
-                    engine.sheet_missing(rule_file, sheet, f"sheet {stringify(sheet or '')} not found")
+                    engine.sheet_missing(rule_file, sheet, f"sheet {stringify(sheet or '')} not found", delimiter)
                     next_step()
                     continue
-                engine.begin_sheet(rule_file, sheet)
+                engine.begin_sheet(rule_file, sheet, delimiter)
                 workbook.read_sheet(sheet_name, engine.row, report)
                 engine.end_sheet()
                 next_step()
@@ -176,17 +198,17 @@ def _run_sheets(  # noqa: C901
             if file.format == "csv":
                 if sheet is not None:
                     engine.sheet_missing(
-                        rule_file, sheet, f"{rule_file} is a CSV file and has no sheet {stringify(sheet)}"
+                        rule_file, sheet, f"{rule_file} is a CSV file and has no sheet {stringify(sheet)}", delimiter
                     )
                     next_step()
                     continue
-                engine.begin_sheet(rule_file, sheet)
-                read_csv(file.path, engine.row, report)
+                engine.begin_sheet(rule_file, sheet, delimiter)
+                read_csv(file.path, engine.row, report, delimiter=delimiter or ",")
                 engine.end_sheet()
                 next_step()
                 continue
 
-            engine.sheet_missing(rule_file, sheet, f"{rule_file} is not a CSV or XLSX file")
+            engine.sheet_missing(rule_file, sheet, f"{rule_file} is not a CSV or XLSX file", delimiter)
             next_step()
     finally:
         for workbook in workbooks.values():

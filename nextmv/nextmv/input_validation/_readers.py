@@ -17,7 +17,8 @@ import warnings
 from collections.abc import Callable
 from typing import Any
 
-from nextmv.input_validation._js import MS_PER_DAY, JsDate, date_utc, days_from_civil, js_round, to_js_number
+from nextmv.input_validation._dates import LocalDateTime, days_from_civil, from_wall_milliseconds
+from nextmv.input_validation._js import js_round, to_js_number
 
 RowHandler = Callable[[int, list[Any]], None]
 ProgressHandler = Callable[[float], None]
@@ -34,10 +35,15 @@ _XLSX_INSTALL_HINT = (
 _CSV_PROGRESS_ROWS = 10000
 
 
-def read_csv(path: str | os.PathLike, on_row: RowHandler, on_progress: ProgressHandler | None = None) -> None:
+def read_csv(
+    path: str | os.PathLike,
+    on_row: RowHandler,
+    on_progress: ProgressHandler | None = None,
+    delimiter: str = ",",
+) -> None:
     """
     Streams the rows of a CSV file (RFC 4180: quoted fields, doubled quotes,
-    CR/LF). Rows are numbered from 1. A UTF-8 byte order mark is dropped and
+    CR/LF) with the given field delimiter. Rows are numbered from 1. A UTF-8 byte order mark is dropped and
     invalid UTF-8 is replaced.
     """
 
@@ -49,7 +55,7 @@ def read_csv(path: str | os.PathLike, on_row: RowHandler, on_progress: ProgressH
             csv.field_size_limit(2**31 - 1)
     total = os.path.getsize(path)
     with open(path, encoding="utf-8-sig", errors="replace", newline="") as file:
-        reader = csv.reader(file, strict=False)
+        reader = csv.reader(file, delimiter=delimiter, strict=False)
         for row_number, cells in enumerate(reader, start=1):
             on_row(row_number, cells)
             if on_progress and total > 0 and row_number % _CSV_PROGRESS_ROWS == 0:
@@ -91,33 +97,42 @@ def is_date_format_code(code: str) -> bool:
 
 # Excel's 1900 date system counts 1900-02-29, which never existed, so serials
 # from 61 on are one day ahead; serial 0 is 1899-12-31 for those below
-_EPOCH_1900 = date_utc(1899, 11, 30)
-_EPOCH_1904 = date_utc(1904, 0, 1)
+_MS_PER_DAY = 86400000
+_EPOCH_1900 = days_from_civil(1899, 12, 30) * _MS_PER_DAY
+_EPOCH_1904 = days_from_civil(1904, 1, 1) * _MS_PER_DAY
 
 
-def excel_serial_to_date(serial: float, is_1904: bool = False) -> JsDate:
-    """Converts an Excel serial number to a date (UTC)."""
+def excel_serial_to_date(serial: float, is_1904: bool = False) -> LocalDateTime | None:
+    """
+    Converts an Excel serial number to a wall clock time (rounded to the
+    millisecond); None outside the years 1-9999.
+    """
 
     if is_1904:
-        return JsDate(_EPOCH_1904 + js_round(serial * MS_PER_DAY))
+        return from_wall_milliseconds(_EPOCH_1904 + int(js_round(serial * _MS_PER_DAY)))
     adjusted = serial + 1 if serial < 61 else serial
-    return JsDate(_EPOCH_1900 + js_round(adjusted * MS_PER_DAY))
+    return from_wall_milliseconds(_EPOCH_1900 + int(js_round(adjusted * _MS_PER_DAY)))
 
 
 def _python_datetime_to_date(value: Any) -> Any:
-    """A datetime from a `t="d"` cell as a date; naive values are read as UTC."""
+    """A datetime from a `t="d"` cell; values with an offset keep it."""
 
     if isinstance(value, datetime.datetime):
-        if value.tzinfo is not None:
-            value = value.astimezone(datetime.timezone.utc).replace(tzinfo=None)
-        days = days_from_civil(value.year, value.month, value.day)
-        ms = ((value.hour * 60 + value.minute) * 60 + value.second) * 1000 + value.microsecond // 1000
-        return JsDate(days * MS_PER_DAY + ms)
+        offset = value.utcoffset()
+        return LocalDateTime(
+            value.year,
+            value.month,
+            value.day,
+            value.hour,
+            value.minute,
+            value.second,
+            value.microsecond * 1000,
+            None if offset is None else int(offset.total_seconds()),
+        )
     if isinstance(value, datetime.date):
-        return JsDate(days_from_civil(value.year, value.month, value.day) * MS_PER_DAY)
+        return LocalDateTime(value.year, value.month, value.day)
     if isinstance(value, datetime.time):
-        ms = ((value.hour * 60 + value.minute) * 60 + value.second) * 1000 + value.microsecond // 1000
-        return JsDate(date_utc(1899, 11, 30) + ms)
+        return LocalDateTime(1899, 12, 30, value.hour, value.minute, value.second, value.microsecond * 1000)
     return value
 
 
@@ -160,8 +175,8 @@ class XlsxWorkbook:
             self._file.close()
             raise XlsxReadError("the file is not a valid XLSX file") from error
         workbook = self._workbook
-        # keep numbers as numbers: dates are detected below, like the
-        # reference reader does, instead of with openpyxl's own rules
+        # keep numbers as numbers: dates are detected below with the rules
+        # every implementation uses, instead of with openpyxl's own rules
         workbook._date_formats = set()
         workbook._timedelta_formats = set()
         self.sheet_names: list[str] = list(workbook.sheetnames)
@@ -197,7 +212,9 @@ class XlsxWorkbook:
                 return str(value)
             style_id = getattr(cell, "_style_id", 0) or 0
             if data_type == "n" and style_id < len(self._date_styles) and self._date_styles[style_id]:
-                return excel_serial_to_date(value, self._is_1904)
+                date = excel_serial_to_date(value, self._is_1904)
+                if date is not None:
+                    return date
             return to_js_number(value)
         if isinstance(value, (datetime.datetime, datetime.date, datetime.time)):
             return _python_datetime_to_date(value)

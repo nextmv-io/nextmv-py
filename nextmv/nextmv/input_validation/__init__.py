@@ -5,7 +5,9 @@ Apps declare rules for their run input in `app.yaml`
 (`configuration.content.validation`). This package checks input files
 against those rules and reports findings: JSON documents, CSV files and XLSX
 workbooks (XLSX needs the optional dependency `openpyxl`, installed with
-`nextmv[validation]`). Files are streamed one row at a time.
+`nextmv[validation]`). Files are streamed one row at a time. Dates and
+datetimes without an offset are read in the `timezone` of their source
+(default UTC); patterns use a portable regular expression subset.
 
 The findings, their wording and their order are the same as in the other
 implementations of the rule language, which share a set of conformance cases.
@@ -61,8 +63,10 @@ class ValidationReport:
     enforce : str
         How findings are handled: `none`, `warn` or `block`.
     summary : dict[str, int]
-        Number of `errors` and `warnings`. Each failing rule counts once,
-        no matter how many findings it has.
+        `errors` and `warnings`: the number of failing values by severity,
+        including those beyond `max_findings` (a finding about the rules or
+        a source counts once); `failed_rules`: the number of rules with at
+        least one failing value.
     rules : list[dict[str, Any]]
         One result per rule, in the order the rules are defined: `rule`,
         `passed`, `checked`, `failed`, `failed_percent`, `reported` and
@@ -90,15 +94,21 @@ class ValidationReport:
 
     @property
     def errors(self) -> int:
-        """Number of errors."""
+        """Number of failing values (and source or rule findings) with severity error."""
 
         return self.summary["errors"]
 
     @property
     def warnings(self) -> int:
-        """Number of warnings."""
+        """Number of failing values (and source or rule findings) with severity warning."""
 
         return self.summary["warnings"]
+
+    @property
+    def failed_rules(self) -> int:
+        """Number of rules with at least one failing value."""
+
+        return self.summary.get("failed_rules", 0)
 
     @property
     def blocking(self) -> bool:
@@ -334,7 +344,7 @@ def format_report(report: ValidationReport, max_lines: int | None = None) -> str
     --------
     >>> print(format_report(report))
     ✖ stop-lon-range  input.json, .stops[1].location.lon: value 190.2 is out of range [-180, 180]
-    1 error, 0 warnings
+    1 error, 0 warnings in 1 rule
     """
 
     lines = []
@@ -352,5 +362,8 @@ def format_report(report: ValidationReport, max_lines: int | None = None) -> str
     if unreported > 0:
         capped = [result["rule"] for result in report.rules if result.get("failed", 0) > result.get("reported", 0)]
         lines.append(f"… {_plural(unreported, 'more failure')} not listed (max_findings) in: {', '.join(capped)}")
-    lines.append(f"{_plural(report.errors, 'error')}, {_plural(report.warnings, 'warning')}")
+    summary = f"{_plural(report.errors, 'error')}, {_plural(report.warnings, 'warning')}"
+    if report.failed_rules:
+        summary += f" in {_plural(report.failed_rules, 'rule')}"
+    lines.append(summary)
     return "\n".join(lines)

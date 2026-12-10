@@ -1,19 +1,19 @@
 """
 Value helpers shared by every check.
 
-Numbers are float64, dates are ISO 8601 strings or native (Excel) dates, and
-conversion is strict: "42" is an integer, "42.5" and "4e1" are not.
+Numbers are float64, dates are strings in the strict date format or native
+(Excel) dates, and conversion is strict: "42" is an integer, "42.5" and "4e1"
+are not. Dates and datetimes are compared as instants; local times are read
+in the time zone of the rule's source.
 """
 
 import math
 import re
 from typing import Any
 
+from nextmv.input_validation._dates import UTC, LocalDateTime, Zone, parse_date, parse_datetime
 from nextmv.input_validation._js import (
     UNDEFINED,
-    JsDate,
-    date_utc,
-    days_from_civil,
     is_finite_number,
     is_integer_number,
     is_number,
@@ -29,10 +29,6 @@ from nextmv.input_validation._js import (
 # "42" and "42.0" (the text of 42.0) are integers; "42.5" and "4e1" are not
 _INTEGER_STRING = re.compile(r"[+-]?[0-9]+(\.0+)?")
 _NUMBER_STRING = re.compile(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?")
-_DATE_STRING = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
-_DATETIME_STRING = re.compile(
-    r"([0-9]{4})-([0-9]{2})-([0-9]{2})[T ]([0-9]{2}):([0-9]{2})(:([0-9]{2})(\.[0-9]+)?)?(Z|[+-][0-9]{2}:?[0-9]{2})?"
-)
 # a number written the way String(number) writes it, so "1.0" and 1 match but
 # "007" keeps its leading zeros
 _CANONICAL_NUMBER_STRING = re.compile(r"-?(0|[1-9][0-9]*)(\.[0-9]+)?")
@@ -61,60 +57,21 @@ def is_empty_for_required(value: Any) -> bool:
 
 
 def is_valid_date(value: Any) -> bool:
-    return isinstance(value, JsDate) and value.is_valid()
+    """A native (Excel) date."""
+
+    return isinstance(value, LocalDateTime)
 
 
-def _is_valid_calendar_date(year: int, month: int, day: int) -> bool:
-    if month < 1 or month > 12 or day < 1:
-        return False
-    # new Date(Date.UTC(y, m, 0)).getUTCDate()
-    days_in_month = JsDate(date_utc(year, month, 0))._parts()[2]
-    return day <= days_in_month
+def parse_iso_date(value: str) -> LocalDateTime | None:
+    """A date string (`2024-01-31`), or None."""
+
+    return parse_date(trim(value))
 
 
-def parse_iso_date(value: str) -> int | None:
-    """Parses an ISO 8601 date (`2024-01-31`) to UTC milliseconds."""
+def parse_iso_datetime(value: str) -> LocalDateTime | None:
+    """A datetime string (`2024-01-31T10:00:00Z`, `2024-01-31 10:00`), or None."""
 
-    match = _DATE_STRING.fullmatch(trim(value))
-    if not match:
-        return None
-    year, month, day = int(match[1]), int(match[2]), int(match[3])
-    if not _is_valid_calendar_date(year, month, day):
-        return None
-    return date_utc(year, month - 1, day)
-
-
-def parse_iso_datetime(value: str) -> int | None:
-    """
-    Parses an ISO 8601 datetime (`2024-01-31T10:00:00Z`) to milliseconds.
-
-    A datetime without an offset is read as UTC.
-    """
-
-    text = trim(value)
-    match = _DATETIME_STRING.fullmatch(text)
-    if not match:
-        return None
-    year, month, day = int(match[1]), int(match[2]), int(match[3])
-    hours, minutes = int(match[4]), int(match[5])
-    seconds = int(match[7]) if match[7] else 0
-    if not _is_valid_calendar_date(year, month, day) or hours > 23 or minutes > 59 or seconds > 59:
-        return None
-    fraction = match[8]
-    ms = int((fraction[1:] + "00")[:3]) if fraction else 0
-    # the date of an ISO datetime string is not shifted like Date.UTC does
-    time = days_from_civil(year, month, day) * 86400000 + ((hours * 60 + minutes) * 60 + seconds) * 1000 + ms
-    offset = match[9]
-    if offset and offset != "Z":
-        sign = 1 if offset[0] == "+" else -1
-        digits = offset[1:].replace(":", "")
-        offset_hours, offset_minutes = int(digits[:2]), int(digits[2:])
-        if offset_hours > 23 or offset_minutes > 59:
-            return None
-        time -= sign * (offset_hours * 60 + offset_minutes) * 60000
-    if abs(time) > 8.64e15:
-        return None
-    return time
+    return parse_datetime(trim(value))
 
 
 def to_number(value: Any, strict: bool = False) -> float | int | None:
@@ -153,15 +110,15 @@ def to_boolean(value: Any, strict: bool = False) -> bool | None:
     return None
 
 
-def to_time(value: Any) -> int | None:
-    """A date or datetime as milliseconds, or None."""
+def to_time(value: Any, zone: Zone = UTC) -> int | None:
+    """A date or datetime as an instant (nanoseconds), or None; local times are read in `zone`."""
 
-    if is_valid_date(value):
-        return value.time
+    if isinstance(value, LocalDateTime):
+        return value.instant(zone)
     if not isinstance(value, str):
         return None
-    time = parse_iso_date(value)
-    return time if time is not None else parse_iso_datetime(value)
+    parsed = parse_iso_date(value) or parse_iso_datetime(value)
+    return None if parsed is None else parsed.instant(zone)
 
 
 def is_of_type(value: Any, value_type: str, strict: bool = False) -> bool:
@@ -187,11 +144,10 @@ def is_of_type(value: Any, value_type: str, strict: bool = False) -> bool:
 
 
 def to_finding_value(value: Any) -> Any:
-    """The value as it appears in a finding (dates become ISO strings)."""
+    """The value as it appears in a finding (native dates become their text)."""
 
-    if is_valid_date(value):
-        iso = value.to_iso_string()
-        return iso[:10] if iso.endswith("T00:00:00.000Z") else iso
+    if isinstance(value, LocalDateTime):
+        return value.text
     return value
 
 
@@ -212,19 +168,20 @@ def format_value(value: Any) -> str:
 def format_arg(value: Any) -> str:
     """A plain argument (bound, allowed value) as written in a message."""
 
+    value = to_finding_value(value)
     if isinstance(value, str):
         return value
     return format_value(value)
 
 
-def value_key(value: Any, case_insensitive: bool = False) -> str:
+def value_key(value: Any, case_insensitive: bool = False, zone: Zone = UTC) -> str:
     """
     A key for sets of values (`unique`, `exists_in`), so that 1, "1" and "1.0"
     are the same value while "007" stays distinct from 7.
     """
 
     if is_valid_date(value):
-        return f"d:{to_string(value.time)}"
+        return f"d:{value.instant(zone)}"
     if isinstance(value, bool):
         return f"b:{to_string(value)}"
     if is_number(value):
@@ -244,13 +201,13 @@ def _text(value: Any) -> str:
     return trim(value) if isinstance(value, str) else to_string(value)
 
 
-def values_equal(left: Any, right: Any, case_insensitive: bool = False) -> bool:
+def values_equal(left: Any, right: Any, case_insensitive: bool = False, zone: Zone = UTC) -> bool:
     left_number = to_number(left)
     right_number = to_number(right)
     if left_number is not None and right_number is not None:
         return left_number == right_number
-    left_time = to_time(left)
-    right_time = to_time(right)
+    left_time = to_time(left, zone)
+    right_time = to_time(right, zone)
     if left_time is not None and right_time is not None:
         return left_time == right_time
     left_boolean = to_boolean(left)
@@ -264,7 +221,7 @@ def values_equal(left: Any, right: Any, case_insensitive: bool = False) -> bool:
     return left_text == right_text
 
 
-def compare_values(left: Any, right: Any) -> float | None:
+def compare_values(left: Any, right: Any, zone: Zone = UTC) -> float | None:
     """
     Orders two values: numbers numerically, dates by time, anything else as
     strings. Returns None when the values cannot be ordered together.
@@ -274,8 +231,8 @@ def compare_values(left: Any, right: Any) -> float | None:
     right_number = to_number(right)
     if left_number is not None and right_number is not None:
         return left_number - right_number
-    left_time = to_time(left)
-    right_time = to_time(right)
+    left_time = to_time(left, zone)
+    right_time = to_time(right, zone)
     if left_time is not None and right_time is not None:
         return left_time - right_time
     if (left_number is None) != (right_number is None) or (left_time is None) != (right_time is None):
@@ -290,12 +247,12 @@ def compare_values(left: Any, right: Any) -> float | None:
     return -1 if string_less_than(left_text, right_text) else 1
 
 
-def apply_compare_op(left: Any, op: str, right: Any) -> bool:
+def apply_compare_op(left: Any, op: str, right: Any, zone: Zone = UTC) -> bool:
     if op == "==":
-        return values_equal(left, right)
+        return values_equal(left, right, zone=zone)
     if op == "!=":
-        return not values_equal(left, right)
-    order = compare_values(left, right)
+        return not values_equal(left, right, zone=zone)
+    order = compare_values(left, right, zone)
     if order is None or (isinstance(order, float) and math.isnan(order)):
         return False
     if op == "<":

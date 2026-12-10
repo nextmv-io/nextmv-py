@@ -1,0 +1,22 @@
+# A header name that occurs more than once is ambiguous: rules that refer to it
+# by name are skipped (positions still work). A CSV file read with the wrong
+# delimiter has a single header cell; a missing column then hints at the
+# delimiter. "delimiter" sets one character (tab included).
+sources:
+  dup:
+    file: dup.csv
+  semi-default:
+    file: semi.csv
+  semi:
+    file: semi.csv
+    delimiter: ";"
+  tabs:
+    file: tabs.tsv.csv
+    delimiter: "\t"
+rules:
+  - { name: lon-by-name, in: dup, column: lon, range: [-180, 180] }
+  - { name: lon-by-position, in: dup, column: 3, range: [-180, 180] }
+  - { name: id-required, in: dup, column: id, required: true }
+  - { name: semi-wrong-delimiter, in: semi-default, column: lat, range: [-90, 90] }
+  - { name: semi-lat, in: semi, column: lat, range: [-90, 90] }
+  - { name: tabs-lat, in: tabs, column: lat, range: [-90, 90] }
