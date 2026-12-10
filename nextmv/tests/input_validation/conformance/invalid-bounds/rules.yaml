@@ -1,0 +1,22 @@
+# Order bounds (range min/max/exclusive_min/exclusive_max and where
+# gt/gte/lt/lte) must be numbers or strict ISO 8601 dates or datetimes; there
+# are no text ranges. Any other bound is a configuration finding and skips the
+# rule. equals, not_equals and one_of still compare any value.
+sources:
+  events:
+    file: events.csv
+rules:
+  - { name: date-bounds, in: events, column: day, range: { min: "2026-01-01", max: "2026-12-31T23:59:59Z" } }
+  - { name: number-bounds, in: events, column: qty, range: [0, 10] }
+  - { name: feb-30, in: events, column: day, range: { min: "2026-02-30" } }
+  - { name: two-digit-year, in: events, column: day, range: { min: "26-01-01" } }
+  - { name: hour-24, in: events, column: day, range: { max: "2026-01-01T24:00" } }
+  - { name: year-zero, in: events, column: day, range: ["0000-01-01", "2026-12-31"] }
+  - { name: not-a-leap-year, in: events, column: day, range: ["2020-01-01", "2023-02-29"] }
+  - { name: lowercase-t, in: events, column: day, range: { exclusive_max: "2026-01-01t10:00" } }
+  - { name: comma-fraction, in: events, column: day, range: { exclusive_min: "2026-01-01T10:00:00,5" } }
+  - { name: text-bound, in: events, column: code, range: { min: "a", max: "m" } }
+  - { name: boolean-bound, in: events, column: qty, range: { min: true } }
+  - { name: where-gt-text, in: events, where: { column: code, gt: "m" }, column: qty, required: true }
+  - { name: where-lte-date, in: events, where: { column: day, lte: "2026-06-30" }, column: qty, range: [0, 5] }
+  - { name: where-equals-text, in: events, where: { column: code, equals: "x" }, column: qty, range: [0, 5] }

@@ -23,7 +23,15 @@ from nextmv.input_validation._compiled import (
     TableSource,
     WhereCondition,
 )
-from nextmv.input_validation._dates import DEFAULT_TIMEZONE, UTC, TimeZoneError, Zone, get_zone
+from nextmv.input_validation._dates import (
+    DEFAULT_TIMEZONE,
+    UTC,
+    TimeZoneError,
+    Zone,
+    get_zone,
+    parse_date,
+    parse_datetime,
+)
 from nextmv.input_validation._js import (
     UNDEFINED,
     is_finite_number,
@@ -264,7 +272,19 @@ def parse_where(value: Any, kind: str) -> WhereCondition:
         raise RuleError('"where" needs a condition (equals, one_of, gt, empty, ...)')
     if op == "one_of" and not isinstance(value["one_of"], list):
         raise RuleError('"where.one_of" must be a list')
+    if op in ("gt", "gte", "lt", "lte"):
+        _check_bound(value[op], f'"where" {op}')
     return WhereCondition(kind="compare", field=field, op=op, value=value[op])
+
+
+def _check_bound(value: Any, owner: str) -> None:
+    """An order bound must be a number or a strict ISO 8601 date or datetime (there are no text ranges)."""
+
+    if is_number(value):
+        return
+    if isinstance(value, str) and (parse_date(value) or parse_datetime(value)):
+        return
+    raise RuleError(f"{owner} {stringify_text(value)} is not a number or an ISO 8601 date")
 
 
 def _present(value: Any) -> Any:
@@ -308,6 +328,7 @@ def _parse_check(kind: str, arg: Any, rule: dict, target_kind: str, context: _Co
 
     if kind == "range":
         minimum, maximum = _parse_bounds(arg, "range")
+        min_name, max_name = "min", "max"
         exclusive_min = False
         exclusive_max = False
         if is_record(arg):
@@ -316,18 +337,18 @@ def _parse_check(kind: str, arg: Any, rule: dict, target_kind: str, context: _Co
             if ex_min is True:
                 exclusive_min = True
             elif ex_min is not UNDEFINED and ex_min is not False and ex_min is not None:
-                minimum = ex_min
+                minimum, min_name = ex_min, "exclusive_min"
                 exclusive_min = True
             if ex_max is True:
                 exclusive_max = True
             elif ex_max is not UNDEFINED and ex_max is not False and ex_max is not None:
-                maximum = ex_max
+                maximum, max_name = ex_max, "exclusive_max"
                 exclusive_max = True
         if minimum is None and maximum is None:
             raise RuleError('"range" needs a min or a max')
-        for bound in (minimum, maximum):
-            if bound is not None and not is_number(bound) and not isinstance(bound, str):
-                raise RuleError('"range" bounds must be numbers or dates')
+        for bound, name in ((minimum, min_name), (maximum, max_name)):
+            if bound is not None:
+                _check_bound(bound, f'"range" {name}')
         return Check(kind=kind, min=minimum, max=maximum, exclusive_min=exclusive_min, exclusive_max=exclusive_max)
 
     if kind == "one_of":

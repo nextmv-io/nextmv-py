@@ -1,0 +1,235 @@
+{
+  "summary": {
+    "errors": 4,
+    "warnings": 10,
+    "failed_rules": 4
+  },
+  "rules": [
+    {
+      "rule": "date-bounds",
+      "passed": false,
+      "checked": 3,
+      "failed": 1,
+      "failed_percent": 33.33,
+      "reported": 1
+    },
+    {
+      "rule": "number-bounds",
+      "passed": false,
+      "checked": 3,
+      "failed": 1,
+      "failed_percent": 33.33,
+      "reported": 1
+    },
+    {
+      "rule": "feb-30",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "two-digit-year",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "hour-24",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "year-zero",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "not-a-leap-year",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "lowercase-t",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "comma-fraction",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "text-bound",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "boolean-bound",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "where-gt-text",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "where-lte-date",
+      "passed": false,
+      "checked": 2,
+      "failed": 1,
+      "failed_percent": 50,
+      "reported": 1
+    },
+    {
+      "rule": "where-equals-text",
+      "passed": false,
+      "checked": 1,
+      "failed": 1,
+      "failed_percent": 100,
+      "reported": 1
+    }
+  ],
+  "findings": [
+    {
+      "rule": "feb-30",
+      "severity": "warning",
+      "message": "\"range\" min \"2026-02-30\" is not a number or an ISO 8601 date"
+    },
+    {
+      "rule": "two-digit-year",
+      "severity": "warning",
+      "message": "\"range\" min \"26-01-01\" is not a number or an ISO 8601 date"
+    },
+    {
+      "rule": "hour-24",
+      "severity": "warning",
+      "message": "\"range\" max \"2026-01-01T24:00\" is not a number or an ISO 8601 date"
+    },
+    {
+      "rule": "year-zero",
+      "severity": "warning",
+      "message": "\"range\" min \"0000-01-01\" is not a number or an ISO 8601 date"
+    },
+    {
+      "rule": "not-a-leap-year",
+      "severity": "warning",
+      "message": "\"range\" max \"2023-02-29\" is not a number or an ISO 8601 date"
+    },
+    {
+      "rule": "lowercase-t",
+      "severity": "warning",
+      "message": "\"range\" exclusive_max \"2026-01-01t10:00\" is not a number or an ISO 8601 date"
+    },
+    {
+      "rule": "comma-fraction",
+      "severity": "warning",
+      "message": "\"range\" exclusive_min \"2026-01-01T10:00:00,5\" is not a number or an ISO 8601 date"
+    },
+    {
+      "rule": "text-bound",
+      "severity": "warning",
+      "message": "\"range\" min \"a\" is not a number or an ISO 8601 date"
+    },
+    {
+      "rule": "boolean-bound",
+      "severity": "warning",
+      "message": "\"range\" min true is not a number or an ISO 8601 date"
+    },
+    {
+      "rule": "where-gt-text",
+      "severity": "warning",
+      "message": "\"where\" gt \"m\" is not a number or an ISO 8601 date"
+    },
+    {
+      "rule": "date-bounds",
+      "severity": "error",
+      "message": "value \"2025-12-31\" is out of range [2026-01-01, 2026-12-31T23:59:59Z]",
+      "value": "2025-12-31",
+      "location": {
+        "file": "events.csv",
+        "display": "events.csv, row 4, column 2 (\"day\")",
+        "row": 4,
+        "column": 2,
+        "header": "day"
+      }
+    },
+    {
+      "rule": "number-bounds",
+      "severity": "error",
+      "message": "value \"12\" is out of range [0, 10]",
+      "value": "12",
+      "location": {
+        "file": "events.csv",
+        "display": "events.csv, row 4, column 3 (\"qty\")",
+        "row": 4,
+        "column": 3,
+        "header": "qty"
+      }
+    },
+    {
+      "rule": "where-lte-date",
+      "severity": "error",
+      "message": "value \"12\" is out of range [0, 5]",
+      "value": "12",
+      "location": {
+        "file": "events.csv",
+        "display": "events.csv, row 4, column 3 (\"qty\")",
+        "row": 4,
+        "column": 3,
+        "header": "qty"
+      }
+    },
+    {
+      "rule": "where-equals-text",
+      "severity": "error",
+      "message": "value \"8\" is out of range [0, 5]",
+      "value": "8",
+      "location": {
+        "file": "events.csv",
+        "display": "events.csv, row 3, column 3 (\"qty\")",
+        "row": 3,
+        "column": 3,
+        "header": "qty"
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "summary": {
     "errors": 5,
-    "warnings": 16,
+    "warnings": 17,
     "failed_rules": 4
   },
   "rules": [
@@ -196,6 +196,23 @@
       "failed_percent": 0,
       "reported": 0,
       "skipped": true
+    },
+    {
+      "rule": "bracket-in-class",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "escaped-bracket-in-class",
+      "passed": true,
+      "checked": 3,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0
     }
   ],
   "findings": [
@@ -278,6 +295,11 @@
       "rule": "unbalanced",
       "severity": "warning",
       "message": "\"pattern\" is not a valid regular expression: missing \")\""
+    },
+    {
+      "rule": "bracket-in-class",
+      "severity": "warning",
+      "message": "\"pattern\" uses an unescaped \"[\" inside a class, which is not supported; write \\["
     },
     {
       "rule": "id-format",

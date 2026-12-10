@@ -6,7 +6,8 @@ implementation (and engines such as RE2) accepts the same patterns with the
 same meaning:
 
 - literals, `.`, `^`, `$`, `|`, groups `(...)` and `(?:...)`;
-- non-empty classes `[...]` and `[^...]` with ranges and class escapes;
+- non-empty classes `[...]` and `[^...]` with ranges and class escapes (a
+  `[` inside a class must be escaped);
 - the escapes `\\d \\D \\w \\W \\s \\S \\t \\n \\r` and escaped syntax
   characters `\\^ \\$ \\\\ \\. \\* \\+ \\? \\( \\) \\[ \\] \\{ \\} \\| \\/ \\-`;
 - the quantifiers `* + ? {n} {n,} {n,m}`, each optionally lazy (`?`).
@@ -247,6 +248,9 @@ class _Translator:
 
         pattern = self.pattern
         char = pattern[self.i]
+        if char == "[":
+            # keeps "[[:alpha:]]" and nested class syntax out of the subset
+            raise PatternError('uses an unescaped "[" inside a class, which is not supported; write \\[')
         if char != "\\":
             self.i += 1
             return "char", char

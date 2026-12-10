@@ -391,3 +391,63 @@ def test_inline_in_objects_take_every_source_key(tmp_path):
         'in.csv, row 4, column 2 ("at")',
         "data.json, .at",
     ]
+
+
+# bounds
+
+
+@pytest.mark.parametrize(
+    ("check", "message"),
+    [
+        ({"range": {"min": "2026-02-30"}}, '"range" min "2026-02-30" is not a number or an ISO 8601 date'),
+        ({"range": ["26-01-01", 5]}, '"range" min "26-01-01" is not a number or an ISO 8601 date'),
+        ({"range": [0, "2026-01-01T24:00"]}, '"range" max "2026-01-01T24:00" is not a number or an ISO 8601 date'),
+        (
+            {"range": {"exclusive_min": "0000-01-01"}},
+            '"range" exclusive_min "0000-01-01" is not a number or an ISO 8601 date',
+        ),
+        (
+            {"range": {"exclusive_max": "2026-01-01t10:00"}},
+            '"range" exclusive_max "2026-01-01t10:00" is not a number or an ISO 8601 date',
+        ),
+        (
+            {"range": {"max": "2026-01-01T10:00:00,5"}},
+            '"range" max "2026-01-01T10:00:00,5" is not a number or an ISO 8601 date',
+        ),
+        ({"range": {"min": "a", "max": "m"}}, '"range" min "a" is not a number or an ISO 8601 date'),
+        ({"range": {"min": " 2026-01-01"}}, '"range" min " 2026-01-01" is not a number or an ISO 8601 date'),
+        ({"range": {"min": [1]}}, '"range" min [1] is not a number or an ISO 8601 date'),
+        ({"where": {"column": "v", "gt": "m"}, "required": True}, '"where" gt "m" is not a number or an ISO 8601 date'),
+        (
+            {"where": {"column": "v", "lte": "2023-02-29"}, "required": True},
+            '"where" lte "2023-02-29" is not a number or an ISO 8601 date',
+        ),
+        (
+            {"where": {"column": "v", "gte": None}, "required": True},
+            '"where" gte null is not a number or an ISO 8601 date',
+        ),
+    ],
+)
+def test_order_bounds_must_be_numbers_or_dates(check, message):
+    report = table([{"name": "r", "in": "t", "column": "v", **check}], [["v"], ["x"]])
+    assert messages(report) == [message]
+    assert report["rules"][0]["skipped"] is True
+
+
+def test_valid_bounds_and_equality_conditions_accept_any_value():
+    report = table(
+        [
+            {
+                "name": "a",
+                "in": "t",
+                "column": "v",
+                "range": {"min": "2026-01-01", "exclusive_max": "2026-12-31T23:59:59.5+01:00"},
+            },
+            {"name": "b", "in": "t", "column": "v", "range": [-1.5, 1e3]},
+            {"name": "c", "in": "t", "where": {"column": "v", "equals": "any text"}, "column": "v", "required": True},
+            {"name": "d", "in": "t", "where": {"column": "v", "one_of": ["x", True]}, "column": "v", "required": True},
+            {"name": "e", "in": "t", "where": {"column": "v", "lt": 3}, "column": "v", "required": True},
+        ],
+        [["v"], ["x"]],
+    )
+    assert not any(r.get("skipped") for r in report["rules"])

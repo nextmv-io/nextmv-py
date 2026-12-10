@@ -27,3 +27,5 @@ rules:
   - { name: nothing-to-repeat, in: items, column: id, pattern: '*v' }
   - { name: possessive, in: items, column: id, pattern: 'v++' }
   - { name: unbalanced, in: items, column: id, pattern: '(v' }
+  - { name: bracket-in-class, in: items, column: id, pattern: '[[]' }
+  - { name: escaped-bracket-in-class, in: items, column: code, pattern: '^[\[a-z ]+$' }
