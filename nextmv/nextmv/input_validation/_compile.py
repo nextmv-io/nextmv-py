@@ -34,7 +34,6 @@ from nextmv.input_validation._dates import (
 )
 from nextmv.input_validation._js import (
     UNDEFINED,
-    is_finite_number,
     is_integer_number,
     is_number,
     is_record,
@@ -206,6 +205,8 @@ def _resolve_in(context: _Context, value: Any, has_path: bool) -> tuple[str, Any
             return "json", JsonSource(file=value, zone=context.zone)
         raise RuleError(f'source "{value}" is not defined in sources')
     if is_record(value):
+        if "columns" in value:
+            raise RuleError('inline "in" cannot use "columns"; define a named source instead')
         file = _get(value, "file")
         sheet = _get(value, "sheet")
         if not isinstance(file, str) or not file:
@@ -303,12 +304,14 @@ def _parse_bounds(value: Any, name: str) -> tuple[Any, Any]:
     raise RuleError(f'"{name}" must be [min, max] or {{min, max}}')
 
 
-def _assert_count_bound(value: Any, name: str) -> Any:
+def _assert_count_bound(value: Any, owner: str) -> Any:
+    """A `length` or `count` bound: a whole number of 0 or more (42.0 counts as whole)."""
+
     if value is None:
         return None
-    if is_finite_number(value) and value >= 0:
-        return value
-    raise RuleError(f'"{name}" must be a non-negative number')
+    if is_integer_number(value) and value >= 0:
+        return int(value) if value < 2**63 else value
+    raise RuleError(f"{owner} {stringify_text(value)} is not a whole number of 0 or more")
 
 
 def _parse_check(kind: str, arg: Any, rule: dict, target_kind: str, context: _Context, has_column: bool) -> Check:  # noqa: C901
@@ -371,8 +374,8 @@ def _parse_check(kind: str, arg: Any, rule: dict, target_kind: str, context: _Co
             raise RuleError(f'"{kind}" needs a min or a max')
         return Check(
             kind=kind,
-            min=_assert_count_bound(minimum, f"{kind}.min"),
-            max=_assert_count_bound(maximum, f"{kind}.max"),
+            min=_assert_count_bound(minimum, f'"{kind}" min'),
+            max=_assert_count_bound(maximum, f'"{kind}" max'),
         )
 
     if kind == "unique":
@@ -395,6 +398,9 @@ def _parse_check(kind: str, arg: Any, rule: dict, target_kind: str, context: _Co
             source = JsonSource()
             arg_in = _get(arg, "in")
             rule_in = _get(rule, "in")
+            if arg_in is UNDEFINED and target_kind == "table":
+                # a table rule has no JSON document of its own to look the path up in
+                raise RuleError('"exists_in" with "path" needs "in" when the rule checks a table')
             if arg_in is not UNDEFINED:
                 resolved_kind, resolved = _resolve_in(context, arg_in, True)
                 if resolved_kind != "json":

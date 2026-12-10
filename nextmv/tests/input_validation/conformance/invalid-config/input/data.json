@@ -1,0 +1,4 @@
+{
+  "vehicles": [{ "id": "v1" }],
+  "stops": [{ "vehicle": "v1" }, { "vehicle": "v7" }]
+}

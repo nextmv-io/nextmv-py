@@ -1,8 +1,8 @@
 {
   "summary": {
-    "errors": 4,
-    "warnings": 10,
-    "failed_rules": 4
+    "errors": 5,
+    "warnings": 14,
+    "failed_rules": 5
   },
   "rules": [
     {
@@ -126,6 +126,58 @@
       "failed": 1,
       "failed_percent": 100,
       "reported": 1
+    },
+    {
+      "rule": "length-whole",
+      "passed": true,
+      "checked": 3,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0
+    },
+    {
+      "rule": "count-whole",
+      "passed": false,
+      "checked": 1,
+      "failed": 1,
+      "failed_percent": 100,
+      "reported": 1
+    },
+    {
+      "rule": "length-fraction",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "length-negative",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "count-fraction",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "count-text",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
     }
   ],
   "findings": [
@@ -180,6 +232,26 @@
       "message": "\"where\" gt \"m\" is not a number or an ISO 8601 date"
     },
     {
+      "rule": "length-fraction",
+      "severity": "warning",
+      "message": "\"length\" min 1.5 is not a whole number of 0 or more"
+    },
+    {
+      "rule": "length-negative",
+      "severity": "warning",
+      "message": "\"length\" min -1 is not a whole number of 0 or more"
+    },
+    {
+      "rule": "count-fraction",
+      "severity": "warning",
+      "message": "\"count\" max 2.5 is not a whole number of 0 or more"
+    },
+    {
+      "rule": "count-text",
+      "severity": "warning",
+      "message": "\"count\" min \"1\" is not a whole number of 0 or more"
+    },
+    {
       "rule": "date-bounds",
       "severity": "error",
       "message": "value \"2025-12-31\" is out of range [2026-01-01, 2026-12-31T23:59:59Z]",
@@ -229,6 +301,16 @@
         "row": 3,
         "column": 3,
         "header": "qty"
+      }
+    },
+    {
+      "rule": "count-whole",
+      "severity": "error",
+      "message": "found 3 rows, expected between 1 and 2",
+      "value": 3,
+      "location": {
+        "file": "events.csv",
+        "display": "events.csv"
       }
     }
   ]

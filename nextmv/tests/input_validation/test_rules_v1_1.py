@@ -451,3 +451,66 @@ def test_valid_bounds_and_equality_conditions_accept_any_value():
         [["v"], ["x"]],
     )
     assert not any(r.get("skipped") for r in report["rules"])
+
+
+@pytest.mark.parametrize(
+    ("check", "message"),
+    [
+        ({"length": [1.5, 2.5], "column": "v"}, '"length" min 1.5 is not a whole number of 0 or more'),
+        ({"length": {"max": 2.5}, "column": "v"}, '"length" max 2.5 is not a whole number of 0 or more'),
+        ({"length": {"min": -1}, "column": "v"}, '"length" min -1 is not a whole number of 0 or more'),
+        ({"count": {"max": 2.5}}, '"count" max 2.5 is not a whole number of 0 or more'),
+        ({"count": ["1", 5]}, '"count" min "1" is not a whole number of 0 or more'),
+        ({"count": {"min": True}}, '"count" min true is not a whole number of 0 or more'),
+    ],
+)
+def test_length_and_count_bounds_are_whole_numbers(check, message):
+    report = table([{"name": "r", "in": "t", **check}], [["v"], ["ab"]])
+    assert messages(report) == [message]
+    assert report["rules"][0]["skipped"] is True
+
+
+def test_whole_float_length_and_count_bounds_are_accepted():
+    report = table(
+        [
+            {"name": "l", "in": "t", "column": "v", "length": [1.0, 1.0]},
+            {"name": "c", "in": "t", "count": {"max": 0.0}},
+        ],
+        [["v"], ["ab"]],
+    )
+    assert messages(report) == ['length 2 of value "ab" must be between 1 and 1', "found 1 rows, expected at most 0"]
+
+
+def test_inline_in_cannot_use_columns():
+    report = table(
+        [
+            {"name": "a", "in": {"file": "in.csv", "columns": {}}, "column": "v", "required": True},
+            {
+                "name": "b",
+                "in": "t",
+                "column": "v",
+                "exists_in": {"in": {"file": "in.csv", "columns": {}}, "column": "v"},
+            },
+        ],
+        [["v"], ["x"]],
+    )
+    assert messages(report) == ['inline "in" cannot use "columns"; define a named source instead'] * 2
+    assert all(r["skipped"] for r in report["rules"])
+
+
+def test_exists_in_path_on_a_table_needs_in():
+    report = run_in_memory(
+        {
+            "sources": {"t": {"file": "in.csv"}},
+            "rules": [
+                {"name": "no-in", "in": "t", "column": "v", "exists_in": {"path": ".ids[*]"}},
+                {"name": "with-in", "in": "t", "column": "v", "exists_in": {"in": "ids.json", "path": ".ids[*]"}},
+                {"name": "json", "path": ".v[*]", "exists_in": {"path": ".ids[*]"}},
+            ],
+        },
+        tables={"in.csv": [["v"], ["x"]]},
+        json={"ids.json": {"ids": ["x"]}},
+        document={"v": ["y"], "ids": ["y"]},
+    )
+    assert messages(report) == ['"exists_in" with "path" needs "in" when the rule checks a table']
+    assert [r.get("skipped", False) for r in report["rules"]] == [True, False, False]

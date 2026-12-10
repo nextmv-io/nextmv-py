@@ -1,7 +1,8 @@
 # Order bounds (range min/max/exclusive_min/exclusive_max and where
 # gt/gte/lt/lte) must be numbers or strict ISO 8601 dates or datetimes; there
 # are no text ranges. Any other bound is a configuration finding and skips the
-# rule. equals, not_equals and one_of still compare any value.
+# rule. equals, not_equals and one_of still compare any value. length and
+# count bounds must be whole numbers of 0 or more.
 sources:
   events:
     file: events.csv
@@ -20,3 +21,10 @@ rules:
   - { name: where-gt-text, in: events, where: { column: code, gt: "m" }, column: qty, required: true }
   - { name: where-lte-date, in: events, where: { column: day, lte: "2026-06-30" }, column: qty, range: [0, 5] }
   - { name: where-equals-text, in: events, where: { column: code, equals: "x" }, column: qty, range: [0, 5] }
+  # length and count bounds are whole numbers of 0 or more (42.0 is whole)
+  - { name: length-whole, in: events, column: code, length: [1, 1.0] }
+  - { name: count-whole, in: events, count: { min: 1, max: 2.0 } }
+  - { name: length-fraction, in: events, column: code, length: [1.5, 2.5] }
+  - { name: length-negative, in: events, column: code, length: { min: -1 } }
+  - { name: count-fraction, in: events, count: { max: 2.5 } }
+  - { name: count-text, in: events, count: ["1", 5] }
