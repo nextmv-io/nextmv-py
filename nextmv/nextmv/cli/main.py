@@ -175,8 +175,10 @@ def callback(
     if ctx.invoked_subcommand in ignored_commands:
         return
 
-    # 'init' and 'local' don't require the go CLI or config checks.
-    if ctx.invoked_subcommand not in {"init", "local"}:
+    # 'init', 'local' and 'input' don't require the go CLI or config checks.
+    # 'input validate' works offline with a local app.yaml; with --app-id the
+    # cloud client reports a missing configuration itself.
+    if ctx.invoked_subcommand not in {"init", "local", "input"}:
         _handle_go_cli()
         _handle_config_existence(ctx)
 
