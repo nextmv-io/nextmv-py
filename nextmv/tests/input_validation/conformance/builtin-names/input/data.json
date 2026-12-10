@@ -1,0 +1,4 @@
+{
+  "__proto__": { "limit": 50 },
+  "stops": [{ "toString": "s1" }, { "id": "s2" }]
+}

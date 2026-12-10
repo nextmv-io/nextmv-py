@@ -15,8 +15,10 @@ from nextmv.cli.local.run.get import handle_outputs
 from nextmv.cli.local.run.logs import handle_logs
 from nextmv.cli.message import enum_values, error, parse_content_format, print_json, success
 from nextmv.cli.options import DebugOption, LocalAppIDOption, LocalAppSrcOption
+from nextmv.cli.validation import SkipValidationOption, check_run_input
 from nextmv.content_format import ContentFormat
 from nextmv.input import InputFormat
+from nextmv.manifest import Manifest
 from nextmv.polling import default_polling_options
 from nextmv.run import Format, FormatInput, RunConfiguration
 
@@ -134,6 +136,7 @@ def create(
             rich_help_panel="Run configuration",
         ),
     ] = -1,
+    skip_validation: SkipValidationOption = False,
     _: DebugOption = False,
 ) -> None:
     """
@@ -153,6 +156,10 @@ def create(
 
     The CLI determines how to send the input to the application based on the
     value.
+
+    If the app manifest defines input validation rules, the input
+    is checked before the run is created. With [magenta]enforce: block[/magenta],
+    error findings stop the command. Use --skip-validation to skip the check.
 
     Use the --wait flag to wait for the run to complete, polling for results.
     Using the --output flag will also activate waiting, and allows you to
@@ -244,6 +251,10 @@ def create(
 
     # Apply system certificates if enabled — must happen before spawning uv.
     resolve_system_certs()
+
+    # Check the input against the input validation rules of the app manifest.
+    if not skip_validation:
+        check_run_input(rules=_manifest_rules(local_app.manifest), input=input, stdin=stdin)
 
     # Start the run before deciding if we should poll or not.
     input_kwarg = resolve_input_kwarg(stdin=stdin, input=input)
@@ -372,3 +383,12 @@ def resolve_input_kwarg(stdin: str | None, input: str | None) -> dict[str, Any]:
         return {"input_dir_path": input}
 
     error(f"Input path [magenta]{input}[/magenta] does not exist.")
+
+
+def _manifest_rules(manifest: Manifest | None) -> dict[str, Any] | None:
+    """Returns the input validation rules of a manifest, or None if it has none."""
+
+    if manifest is None or manifest.configuration is None or manifest.configuration.content is None:
+        return None
+    validation = manifest.configuration.content.validation
+    return validation.to_dict() if validation is not None else None

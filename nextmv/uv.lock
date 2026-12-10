@@ -712,6 +712,10 @@ dependencies = [
 mcp = [
     { name = "mcp", extra = ["cli"] },
 ]
+validation = [
+    { name = "openpyxl" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -726,6 +730,7 @@ dev = [
 requires-dist = [
     { name = "folium", specifier = ">=0.20.0" },
     { name = "mcp", extras = ["cli"], marker = "extra == 'mcp'", specifier = ">=2.0.0" },
+    { name = "openpyxl", marker = "extra == 'validation'", specifier = ">=3.1.0,<4" },
     { name = "plotly", specifier = ">=6.0.1" },
     { name = "pydantic", specifier = ">=2.11.0" },
     { name = "pyyaml", specifier = ">=6.0.1" },
@@ -734,10 +739,11 @@ requires-dist = [
     { name = "tomli", marker = "python_full_version < '3.11'", specifier = ">=2.4.1" },
     { name = "truststore", specifier = ">=0.10.0" },
     { name = "typer", specifier = ">=0.27.1" },
+    { name = "tzdata", marker = "sys_platform == 'win32' and extra == 'validation'", specifier = ">=2024.1" },
     { name = "urllib3", specifier = ">=2.8.0" },
     { name = "uv", specifier = ">=0.13.5" },
 ]
-provides-extras = ["mcp"]
+provides-extras = ["mcp", "validation"]
 
 [package.metadata.requires-dev]
 dev = [

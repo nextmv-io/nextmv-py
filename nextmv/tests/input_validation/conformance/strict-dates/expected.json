@@ -1,0 +1,321 @@
+{
+  "summary": {
+    "errors": 22,
+    "warnings": 0,
+    "failed_rules": 3
+  },
+  "rules": [
+    {
+      "rule": "is-date",
+      "passed": false,
+      "checked": 9,
+      "failed": 7,
+      "failed_percent": 77.78,
+      "reported": 7
+    },
+    {
+      "rule": "is-datetime",
+      "passed": false,
+      "checked": 6,
+      "failed": 4,
+      "failed_percent": 66.67,
+      "reported": 4
+    },
+    {
+      "rule": "from-2000",
+      "passed": false,
+      "checked": 15,
+      "failed": 11,
+      "failed_percent": 73.33,
+      "reported": 11
+    }
+  ],
+  "findings": [
+    {
+      "rule": "is-date",
+      "severity": "error",
+      "message": "value \"2023-02-29\" is not a date",
+      "value": "2023-02-29",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 3, column 2 (\"value\")",
+        "row": 3,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "is-date",
+      "severity": "error",
+      "message": "value \"2024-02-30\" is not a date",
+      "value": "2024-02-30",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 4, column 2 (\"value\")",
+        "row": 4,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "is-date",
+      "severity": "error",
+      "message": "value \"0000-01-01\" is not a date",
+      "value": "0000-01-01",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 6, column 2 (\"value\")",
+        "row": 6,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "is-date",
+      "severity": "error",
+      "message": "value \"24-01-31\" is not a date",
+      "value": "24-01-31",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 7, column 2 (\"value\")",
+        "row": 7,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "is-date",
+      "severity": "error",
+      "message": "value \"+002024-01-31\" is not a date",
+      "value": "+002024-01-31",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 8, column 2 (\"value\")",
+        "row": 8,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "is-date",
+      "severity": "error",
+      "message": "value \"2024-1-5\" is not a date",
+      "value": "2024-1-5",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 9, column 2 (\"value\")",
+        "row": 9,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "is-date",
+      "severity": "error",
+      "message": "value \"31.01.2024\" is not a date",
+      "value": "31.01.2024",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 10, column 2 (\"value\")",
+        "row": 10,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "is-datetime",
+      "severity": "error",
+      "message": "value \"2024-01-31T10:00+0100\" is not a datetime",
+      "value": "2024-01-31T10:00+0100",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 13, column 2 (\"value\")",
+        "row": 13,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "is-datetime",
+      "severity": "error",
+      "message": "value \"2024-01-31T24:00\" is not a datetime",
+      "value": "2024-01-31T24:00",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 14, column 2 (\"value\")",
+        "row": 14,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "is-datetime",
+      "severity": "error",
+      "message": "value \"2024-01-31T10:00:00 GMT\" is not a datetime",
+      "value": "2024-01-31T10:00:00 GMT",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 15, column 2 (\"value\")",
+        "row": 15,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "is-datetime",
+      "severity": "error",
+      "message": "value \"2024-01-31\" is not a datetime",
+      "value": "2024-01-31",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 16, column 2 (\"value\")",
+        "row": 16,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "from-2000",
+      "severity": "error",
+      "message": "value \"2023-02-29\" must be at least 2000-01-01",
+      "value": "2023-02-29",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 3, column 2 (\"value\")",
+        "row": 3,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "from-2000",
+      "severity": "error",
+      "message": "value \"2024-02-30\" must be at least 2000-01-01",
+      "value": "2024-02-30",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 4, column 2 (\"value\")",
+        "row": 4,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "from-2000",
+      "severity": "error",
+      "message": "value \"0050-01-01\" must be at least 2000-01-01",
+      "value": "0050-01-01",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 5, column 2 (\"value\")",
+        "row": 5,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "from-2000",
+      "severity": "error",
+      "message": "value \"0000-01-01\" must be at least 2000-01-01",
+      "value": "0000-01-01",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 6, column 2 (\"value\")",
+        "row": 6,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "from-2000",
+      "severity": "error",
+      "message": "value \"24-01-31\" must be at least 2000-01-01",
+      "value": "24-01-31",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 7, column 2 (\"value\")",
+        "row": 7,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "from-2000",
+      "severity": "error",
+      "message": "value \"+002024-01-31\" must be at least 2000-01-01",
+      "value": "+002024-01-31",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 8, column 2 (\"value\")",
+        "row": 8,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "from-2000",
+      "severity": "error",
+      "message": "value \"2024-1-5\" must be at least 2000-01-01",
+      "value": "2024-1-5",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 9, column 2 (\"value\")",
+        "row": 9,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "from-2000",
+      "severity": "error",
+      "message": "value \"31.01.2024\" must be at least 2000-01-01",
+      "value": "31.01.2024",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 10, column 2 (\"value\")",
+        "row": 10,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "from-2000",
+      "severity": "error",
+      "message": "value \"2024-01-31T10:00+0100\" must be at least 2000-01-01",
+      "value": "2024-01-31T10:00+0100",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 13, column 2 (\"value\")",
+        "row": 13,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "from-2000",
+      "severity": "error",
+      "message": "value \"2024-01-31T24:00\" must be at least 2000-01-01",
+      "value": "2024-01-31T24:00",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 14, column 2 (\"value\")",
+        "row": 14,
+        "column": 2,
+        "header": "value"
+      }
+    },
+    {
+      "rule": "from-2000",
+      "severity": "error",
+      "message": "value \"2024-01-31T10:00:00 GMT\" must be at least 2000-01-01",
+      "value": "2024-01-31T10:00:00 GMT",
+      "location": {
+        "file": "dates.csv",
+        "display": "dates.csv, row 15, column 2 (\"value\")",
+        "row": 15,
+        "column": 2,
+        "header": "value"
+      }
+    }
+  ]
+}

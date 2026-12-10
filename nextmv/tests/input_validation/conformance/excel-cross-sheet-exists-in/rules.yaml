@@ -1,0 +1,20 @@
+# Excel cross-sheet exists_in: every stop's vehicle must be a vehicle id on
+# the "vehicles" sheet, and longitudes must be in range.
+enforce: block
+sources:
+  stops:
+    file: input.xlsx
+    sheet: stops
+    header_row: 1
+    columns:
+      lon: { range: [-180, 180] }
+      id: { required: true, unique: true }
+  vehicles:
+    file: input.xlsx
+    sheet: vehicles
+rules:
+  - name: stop-vehicle-exists
+    description: Every stop's vehicle is listed on the vehicles sheet
+    in: stops
+    column: vehicle
+    exists_in: { in: vehicles, column: 1 }

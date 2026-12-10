@@ -1,0 +1,71 @@
+{
+  "summary": {
+    "errors": 2,
+    "warnings": 1,
+    "failed_rules": 0
+  },
+  "rules": [
+    {
+      "rule": "stop-lat",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "depot-id",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "stop-prime",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "stop-lon",
+      "passed": true,
+      "checked": 1,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0
+    }
+  ],
+  "findings": [
+    {
+      "rule": "stop-prime",
+      "severity": "warning",
+      "message": "rule stop-prime uses unsupported check is_prime"
+    },
+    {
+      "rule": "stops",
+      "severity": "error",
+      "message": "column \"lat\" not found",
+      "location": {
+        "file": "input.xlsx",
+        "sheet": "stops",
+        "display": "input.xlsx, sheet \"stops\""
+      }
+    },
+    {
+      "rule": "depots",
+      "severity": "error",
+      "message": "sheet \"depots\" not found",
+      "location": {
+        "file": "input.xlsx",
+        "sheet": "depots",
+        "display": "input.xlsx, sheet \"depots\""
+      }
+    }
+  ]
+}

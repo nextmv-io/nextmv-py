@@ -1,0 +1,93 @@
+{
+  "summary": {
+    "errors": 2,
+    "warnings": 3,
+    "failed_rules": 2
+  },
+  "rules": [
+    {
+      "rule": "inline-columns",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "exists-in-inline-columns",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "table-path-without-in",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "table-path-with-in",
+      "passed": false,
+      "checked": 2,
+      "failed": 1,
+      "failed_percent": 50,
+      "reported": 1
+    },
+    {
+      "rule": "json-path-without-in",
+      "passed": false,
+      "checked": 2,
+      "failed": 1,
+      "failed_percent": 50,
+      "reported": 1
+    }
+  ],
+  "findings": [
+    {
+      "rule": "inline-columns",
+      "severity": "warning",
+      "message": "inline \"in\" cannot use \"columns\"; define a named source instead"
+    },
+    {
+      "rule": "exists-in-inline-columns",
+      "severity": "warning",
+      "message": "inline \"in\" cannot use \"columns\"; define a named source instead"
+    },
+    {
+      "rule": "table-path-without-in",
+      "severity": "warning",
+      "message": "\"exists_in\" with \"path\" needs \"in\" when the rule checks a table"
+    },
+    {
+      "rule": "table-path-with-in",
+      "severity": "error",
+      "message": "value \"v9\" is not found in data.json › .vehicles[*].id",
+      "value": "v9",
+      "location": {
+        "file": "stops.csv",
+        "display": "stops.csv, row 3, column 2 (\"vehicle\")",
+        "row": 3,
+        "column": 2,
+        "header": "vehicle"
+      }
+    },
+    {
+      "rule": "json-path-without-in",
+      "severity": "error",
+      "message": "value \"v7\" is not found in data.json › .vehicles[*].id",
+      "value": "v7",
+      "location": {
+        "file": "data.json",
+        "path": ".stops[1].vehicle",
+        "display": "data.json, .stops[1].vehicle"
+      }
+    }
+  ]
+}

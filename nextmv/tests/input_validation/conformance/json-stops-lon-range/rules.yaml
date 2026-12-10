@@ -1,0 +1,16 @@
+# JSON range on .stops[*].location.lon in a JSON-format run (the single input
+# document). A stop without a longitude is skipped by range and reported by
+# the required rule.
+enforce: warn
+max_findings: 1
+rules:
+  - name: stop-lon-range
+    path: .stops[*].location.lon
+    range: [-180, 180]
+  - name: stop-has-location
+    path: .stops[*]
+    required: [.location.lon, .location.lat]
+    severity: warning
+  - name: has-vehicles
+    path: .vehicles[*]
+    count: { min: 1 }

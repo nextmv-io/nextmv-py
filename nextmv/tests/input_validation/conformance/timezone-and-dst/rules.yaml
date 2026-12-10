@@ -1,0 +1,29 @@
+# Time zones. A value without an offset (also a date, which is midnight) is
+# read in the zone of its source; the default zone is UTC. A value with Z or
+# an offset keeps it. A bound without an offset uses the zone of the rule's
+# source. Comparisons use the resulting instants.
+# DST in Europe/Berlin: 2026-03-29T02:30 does not exist (it is read with the
+# offset before the gap, +01:00, so it equals 03:30 CEST); 2026-10-25T02:30
+# exists twice (the earlier one, +02:00, is used).
+sources:
+  utc:
+    file: events.csv
+  berlin:
+    file: events.csv
+    timezone: Europe/Berlin
+rules:
+  - name: utc-at-most-noon
+    in: utc
+    column: at
+    range: { max: "2026-07-01T12:00" }
+  - name: berlin-at-most-noon-utc
+    in: berlin
+    column: at
+    range: { max: "2026-07-01T12:00Z" }
+  - name: berlin-from-new-year
+    in: berlin
+    column: day
+    range: { min: "2026-01-01" }
+  - name: berlin-local-equals-utc
+    in: berlin
+    compare: { left: local, op: "==", right: utc }

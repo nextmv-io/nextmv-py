@@ -1,0 +1,144 @@
+{
+  "summary": {
+    "errors": 5,
+    "warnings": 6,
+    "failed_rules": 4
+  },
+  "rules": [
+    {
+      "rule": "qty-error",
+      "passed": false,
+      "checked": 6,
+      "failed": 4,
+      "failed_percent": 66.67,
+      "reported": 2
+    },
+    {
+      "rule": "qty-warning",
+      "passed": false,
+      "checked": 6,
+      "failed": 3,
+      "failed_percent": 50,
+      "reported": 2
+    },
+    {
+      "rule": "qty-mostly",
+      "passed": true,
+      "checked": 6,
+      "failed": 2,
+      "failed_percent": 33.33,
+      "reported": 2
+    },
+    {
+      "rule": "id-ok",
+      "passed": true,
+      "checked": 6,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0
+    },
+    {
+      "rule": "few-orders",
+      "passed": false,
+      "checked": 1,
+      "failed": 1,
+      "failed_percent": 100,
+      "reported": 1
+    }
+  ],
+  "findings": [
+    {
+      "rule": "validation",
+      "severity": "warning",
+      "message": "validation uses unsupported key colour"
+    },
+    {
+      "rule": "qty-error",
+      "severity": "error",
+      "message": "value \"15\" is out of range [0, 10]",
+      "value": "15",
+      "location": {
+        "file": "orders.csv",
+        "display": "orders.csv, row 3, column 2 (\"qty\")",
+        "row": 3,
+        "column": 2,
+        "header": "qty"
+      }
+    },
+    {
+      "rule": "qty-error",
+      "severity": "error",
+      "message": "value \"25\" is out of range [0, 10]",
+      "value": "25",
+      "location": {
+        "file": "orders.csv",
+        "display": "orders.csv, row 4, column 2 (\"qty\")",
+        "row": 4,
+        "column": 2,
+        "header": "qty"
+      }
+    },
+    {
+      "rule": "qty-warning",
+      "severity": "warning",
+      "message": "value \"25\" is out of range [0, 20]",
+      "value": "25",
+      "location": {
+        "file": "orders.csv",
+        "display": "orders.csv, row 4, column 2 (\"qty\")",
+        "row": 4,
+        "column": 2,
+        "header": "qty"
+      }
+    },
+    {
+      "rule": "qty-warning",
+      "severity": "warning",
+      "message": "value \"35\" is out of range [0, 20]",
+      "value": "35",
+      "location": {
+        "file": "orders.csv",
+        "display": "orders.csv, row 5, column 2 (\"qty\")",
+        "row": 5,
+        "column": 2,
+        "header": "qty"
+      }
+    },
+    {
+      "rule": "qty-mostly",
+      "severity": "warning",
+      "message": "value \"35\" is out of range [0, 30]",
+      "value": "35",
+      "location": {
+        "file": "orders.csv",
+        "display": "orders.csv, row 5, column 2 (\"qty\")",
+        "row": 5,
+        "column": 2,
+        "header": "qty"
+      }
+    },
+    {
+      "rule": "qty-mostly",
+      "severity": "warning",
+      "message": "value \"45\" is out of range [0, 30]",
+      "value": "45",
+      "location": {
+        "file": "orders.csv",
+        "display": "orders.csv, row 6, column 2 (\"qty\")",
+        "row": 6,
+        "column": 2,
+        "header": "qty"
+      }
+    },
+    {
+      "rule": "few-orders",
+      "severity": "error",
+      "message": "found 6 rows, expected at most 3",
+      "value": 6,
+      "location": {
+        "file": "orders.csv",
+        "display": "orders.csv"
+      }
+    }
+  ]
+}

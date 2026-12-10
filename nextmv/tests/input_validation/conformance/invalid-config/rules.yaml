@@ -1,0 +1,29 @@
+# Configuration errors that skip a rule: the "columns" shorthand only exists on
+# named sources (an inline "in" object cannot use it, also inside exists_in),
+# and exists_in with "path" on a table rule needs "in" naming the JSON file.
+sources:
+  stops:
+    file: stops.csv
+  vehicles:
+    file: data.json
+rules:
+  - name: inline-columns
+    in: { file: stops.csv, columns: { id: { required: true } } }
+    column: id
+    required: true
+  - name: exists-in-inline-columns
+    in: stops
+    column: vehicle
+    exists_in: { in: { file: stops.csv, columns: { id: { unique: true } } }, column: id }
+  - name: table-path-without-in
+    in: stops
+    column: vehicle
+    exists_in: { path: '.vehicles[*].id' }
+  - name: table-path-with-in
+    in: stops
+    column: vehicle
+    exists_in: { in: vehicles, path: '.vehicles[*].id' }
+  - name: json-path-without-in
+    in: vehicles
+    path: '.stops[*].vehicle'
+    exists_in: { path: '.vehicles[*].id' }

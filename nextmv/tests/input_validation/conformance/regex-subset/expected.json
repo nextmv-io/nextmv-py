@@ -1,0 +1,370 @@
+{
+  "summary": {
+    "errors": 5,
+    "warnings": 17,
+    "failed_rules": 4
+  },
+  "rules": [
+    {
+      "rule": "id-format",
+      "passed": false,
+      "checked": 3,
+      "failed": 1,
+      "failed_percent": 33.33,
+      "reported": 1
+    },
+    {
+      "rule": "no-space",
+      "passed": false,
+      "checked": 3,
+      "failed": 1,
+      "failed_percent": 33.33,
+      "reported": 1
+    },
+    {
+      "rule": "two-characters",
+      "passed": false,
+      "checked": 3,
+      "failed": 2,
+      "failed_percent": 66.67,
+      "reported": 2
+    },
+    {
+      "rule": "no-whitespace",
+      "passed": false,
+      "checked": 3,
+      "failed": 1,
+      "failed_percent": 33.33,
+      "reported": 1
+    },
+    {
+      "rule": "alternatives",
+      "passed": true,
+      "checked": 3,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0
+    },
+    {
+      "rule": "escapes",
+      "passed": true,
+      "checked": 3,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0
+    },
+    {
+      "rule": "lookahead",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "lookbehind",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "backreference",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "named-group",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "inline-flag",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "word-boundary",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "unicode-property",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "hex-escape",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "unicode-escape",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "other-escape",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "empty-class",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "empty-negated-class",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "no-minimum",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "nothing-to-repeat",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "possessive",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "unbalanced",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "bracket-in-class",
+      "passed": false,
+      "checked": 0,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0,
+      "skipped": true
+    },
+    {
+      "rule": "escaped-bracket-in-class",
+      "passed": true,
+      "checked": 3,
+      "failed": 0,
+      "failed_percent": 0,
+      "reported": 0
+    }
+  ],
+  "findings": [
+    {
+      "rule": "lookahead",
+      "severity": "warning",
+      "message": "\"pattern\" uses a lookahead \"(?=\", which is not supported"
+    },
+    {
+      "rule": "lookbehind",
+      "severity": "warning",
+      "message": "\"pattern\" uses a lookbehind \"(?<!\", which is not supported"
+    },
+    {
+      "rule": "backreference",
+      "severity": "warning",
+      "message": "\"pattern\" uses a backreference \"\\1\", which is not supported"
+    },
+    {
+      "rule": "named-group",
+      "severity": "warning",
+      "message": "\"pattern\" uses a named group \"(?<p>\", which is not supported"
+    },
+    {
+      "rule": "inline-flag",
+      "severity": "warning",
+      "message": "\"pattern\" uses an inline flag \"(?i)\", which is not supported"
+    },
+    {
+      "rule": "word-boundary",
+      "severity": "warning",
+      "message": "\"pattern\" uses a word boundary \"\\b\", which is not supported"
+    },
+    {
+      "rule": "unicode-property",
+      "severity": "warning",
+      "message": "\"pattern\" uses a Unicode property escape \"\\p{L}\", which is not supported"
+    },
+    {
+      "rule": "hex-escape",
+      "severity": "warning",
+      "message": "\"pattern\" uses the escape \"\\x76\", which is not supported"
+    },
+    {
+      "rule": "unicode-escape",
+      "severity": "warning",
+      "message": "\"pattern\" uses the escape \"\\u0076\", which is not supported"
+    },
+    {
+      "rule": "other-escape",
+      "severity": "warning",
+      "message": "\"pattern\" uses the escape \"\\e\", which is not supported"
+    },
+    {
+      "rule": "empty-class",
+      "severity": "warning",
+      "message": "\"pattern\" uses an empty class \"[]\", which is not supported"
+    },
+    {
+      "rule": "empty-negated-class",
+      "severity": "warning",
+      "message": "\"pattern\" uses an empty class \"[^]\", which is not supported"
+    },
+    {
+      "rule": "no-minimum",
+      "severity": "warning",
+      "message": "\"pattern\" uses the quantifier \"{,2}\", which is not supported"
+    },
+    {
+      "rule": "nothing-to-repeat",
+      "severity": "warning",
+      "message": "\"pattern\" uses a quantifier without anything to repeat \"*\", which is not supported"
+    },
+    {
+      "rule": "possessive",
+      "severity": "warning",
+      "message": "\"pattern\" uses a possessive quantifier \"++\", which is not supported"
+    },
+    {
+      "rule": "unbalanced",
+      "severity": "warning",
+      "message": "\"pattern\" is not a valid regular expression: missing \")\""
+    },
+    {
+      "rule": "bracket-in-class",
+      "severity": "warning",
+      "message": "\"pattern\" uses an unescaped \"[\" inside a class, which is not supported; write \\["
+    },
+    {
+      "rule": "id-format",
+      "severity": "error",
+      "message": "value \"V-3\" does not match ^v-[0-9]{1,2}$",
+      "value": "V-3",
+      "location": {
+        "file": "items.csv",
+        "display": "items.csv, row 4, column 1 (\"id\")",
+        "row": 4,
+        "column": 1,
+        "header": "id"
+      }
+    },
+    {
+      "rule": "no-space",
+      "severity": "error",
+      "message": "value \"a b\" does not match ^\\S+$",
+      "value": "a b",
+      "location": {
+        "file": "items.csv",
+        "display": "items.csv, row 3, column 2 (\"code\")",
+        "row": 3,
+        "column": 2,
+        "header": "code"
+      }
+    },
+    {
+      "rule": "two-characters",
+      "severity": "error",
+      "message": "value \"a b\" does not match ^.{2}$",
+      "value": "a b",
+      "location": {
+        "file": "items.csv",
+        "display": "items.csv, row 3, column 3 (\"text\")",
+        "row": 3,
+        "column": 3,
+        "header": "text"
+      }
+    },
+    {
+      "rule": "two-characters",
+      "severity": "error",
+      "message": "value \"ab\" does not match ^.{2}$",
+      "value": "ab",
+      "location": {
+        "file": "items.csv",
+        "display": "items.csv, row 4, column 3 (\"text\")",
+        "row": 4,
+        "column": 3,
+        "header": "text"
+      }
+    },
+    {
+      "rule": "no-whitespace",
+      "severity": "error",
+      "message": "value \"a b\" does not match ^[^\\s]+$",
+      "value": "a b",
+      "location": {
+        "file": "items.csv",
+        "display": "items.csv, row 3, column 3 (\"text\")",
+        "row": 3,
+        "column": 3,
+        "header": "text"
+      }
+    }
+  ]
+}

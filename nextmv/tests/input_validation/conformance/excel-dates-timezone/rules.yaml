@@ -1,0 +1,16 @@
+# Excel date cells are wall clock times in the zone of their source. They are
+# shown as YYYY-MM-DD at midnight, else YYYY-MM-DDTHH:MM, with seconds and a
+# fraction only when they are not zero. The workbook is generated from
+# workbook.json (see the README).
+sources:
+  events:
+    file: input.xlsx
+    sheet: events
+    timezone: Europe/Berlin
+rules:
+  - name: at-most-noon-berlin
+    in: events
+    column: at
+    range: { max: "2026-07-01T10:00Z" }
+  - { name: is-datetime, in: events, column: at, type: datetime }
+  - { name: unique-instant, in: events, column: at, unique: true }
