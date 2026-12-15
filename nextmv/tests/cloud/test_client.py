@@ -3,10 +3,11 @@ import json
 import os
 import unittest
 from datetime import datetime, timedelta, timezone
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import requests
 from nextmv.cloud import Application, Client
+from nextmv.cloud.client import ENV_RUN_TOKEN, HEADER_RUN_TOKEN
 
 
 def _make_id_token(aud: str = "test-client-id") -> str:
@@ -796,6 +797,52 @@ class TestSystemCerts(unittest.TestCase):
                     os.environ.pop("NEXTMV_SYSTEM_CERTS", None)
                     client = Client()
                     self.assertTrue(client.system_certs)
+
+
+class TestRunToken(unittest.TestCase):
+    """Tests for passing the run token (DECISIONOPS_RUN_TOKEN) as a header."""
+
+    def _client(self, env: dict[str, str]) -> Client:
+        with patch.dict(os.environ, env) as patched:
+            for key in ("NEXTMV_PROFILE", "NEXTMV_API_KEY", ENV_RUN_TOKEN):
+                if key not in env:
+                    patched.pop(key, None)
+            return Client(api_key="api-key", url="https://unavailable.url")
+
+    def test_token_header_added_alongside_api_key(self):
+        client = self._client({ENV_RUN_TOKEN: "run-token"})
+        self.assertEqual(client.headers[HEADER_RUN_TOKEN], "run-token")
+        self.assertEqual(client.headers["Authorization"], "Bearer api-key")
+
+    def test_token_is_stripped(self):
+        client = self._client({ENV_RUN_TOKEN: "  run-token\n"})
+        self.assertEqual(client.headers[HEADER_RUN_TOKEN], "run-token")
+
+    def test_no_token(self):
+        client = self._client({})
+        self.assertNotIn(HEADER_RUN_TOKEN, client.headers)
+        self.assertEqual(client.headers["Authorization"], "Bearer api-key")
+
+    def test_blank_token(self):
+        client = self._client({ENV_RUN_TOKEN: "  "})
+        self.assertNotIn(HEADER_RUN_TOKEN, client.headers)
+
+    def test_token_sent_with_requests(self):
+        client = self._client({ENV_RUN_TOKEN: "run-token"})
+        with patch("requests.Session.request", return_value=Mock(ok=True)) as request:
+            client.request(method="GET", endpoint="/v1/applications")
+        headers = request.call_args.kwargs["headers"]
+        self.assertEqual(headers[HEADER_RUN_TOKEN], "run-token")
+        self.assertEqual(headers["Authorization"], "Bearer api-key")
+
+    def test_token_does_not_replace_api_key_requirement(self):
+        """The run token is additive for now: an API key is still required."""
+        with patch.dict(os.environ, {ENV_RUN_TOKEN: "run-token"}) as env:
+            env.pop("NEXTMV_API_KEY", None)
+            env.pop("NEXTMV_PROFILE", None)
+            with patch("nextmv.cloud.client.load_config", return_value={}):
+                with self.assertRaisesRegex(ValueError, "API key is missing"):
+                    Client()
 
 
 def _future() -> str:
