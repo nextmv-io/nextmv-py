@@ -52,6 +52,13 @@ from nextmv.config import (
     load_sessions,
 )
 
+ENV_RUN_TOKEN: str = "DECISIONOPS_RUN_TOKEN"
+"""str: Environment variable holding the run token, set by the Nextmv platform
+inside the container of a run."""
+
+HEADER_RUN_TOKEN: str = "DecisionOps-Run-Token"
+"""str: HTTP header used to pass the run token to the Nextmv Cloud API."""
+
 _DEFAULT_CONSOLE_URL: str = "https://cloud.nextmv.io"
 """str: URL of the Nextmv Cloud console."""
 
@@ -124,7 +131,9 @@ class Client:
     headers : dict[str, str], optional
         HTTP headers sent with every request. Automatically populated during
         `__post_init__` with `Authorization: Bearer <api_key>` and
-        `Content-Type: application/json`. Override by passing a custom dict
+        `Content-Type: application/json`. When running on the Nextmv platform
+        (i.e., the `DECISIONOPS_RUN_TOKEN` environment variable is set), the
+        `DecisionOps-Run-Token` header is added as well. Override by passing a custom dict
         to individual :meth:`request` calls via the `headers` parameter.
     max_retries : int
         Total number of retry attempts allowed per request. Defaults to
@@ -320,6 +329,12 @@ class Client:
             # api_key profile (default): legacy resolution.
             self.api_key = self.__resolve_api_key(profile)
             self.__set_headers_api_key(self.api_key)
+
+        # When running on the platform, additionally pass the run token. It proves
+        # that requests originate from within a run (e.g., for IP filtering).
+        run_token = _get_run_token()
+        if run_token is not None:
+            self.headers[HEADER_RUN_TOKEN] = run_token
 
         if self.configuration_file is not None and self.configuration_file != "":
             deprecated(
@@ -1377,3 +1392,19 @@ def retrieve_endpoint_from_config(profile: str | None = None) -> str:
             raise ValueError("Default endpoint is not set or is empty.")
 
     return f"https://{endpoint}"
+
+
+def _get_run_token() -> str | None:
+    """
+    Retrieves the run token from the `DECISIONOPS_RUN_TOKEN` environment
+    variable.
+
+    Returns
+    -------
+    str | None
+        The run token, or `None` if the environment variable is not set or
+        blank.
+    """
+
+    token = os.environ.get(ENV_RUN_TOKEN, "").strip()
+    return token or None
