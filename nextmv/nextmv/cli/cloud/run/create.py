@@ -13,7 +13,7 @@ import typer
 from nextmv.cli.cloud.run.get import handle_outputs
 from nextmv.cli.cloud.run.logs import handle_logs
 from nextmv.cli.configuration.config import build_cloud_app
-from nextmv.cli.message import enum_values, error, parse_content_format, print_json, success
+from nextmv.cli.message import enum_values, error, parse_content_format, print_json, success, transfer_progress
 from nextmv.cli.options import AppIDOption, DebugOption, ProfileOption
 from nextmv.cloud.application import Application
 from nextmv.content_format import ContentFormat
@@ -560,7 +560,13 @@ def resolve_input_kwarg(
     if input_path.is_file():
         upload_url = cloud_app.upload_url()
         if tarfile.is_tarfile(input_path):
-            cloud_app.upload_data(data=None, upload_url=upload_url, tar_file=input_path)
+            with transfer_progress(msg="Uploading input...") as progress_callback:
+                cloud_app.upload_data(
+                    data=None,
+                    upload_url=upload_url,
+                    tar_file=input_path,
+                    progress_callback=progress_callback,
+                )
         else:
             input_data = input_path.read_text()
             cloud_app.upload_data(data=input_data, upload_url=upload_url)
