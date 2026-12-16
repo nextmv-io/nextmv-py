@@ -22,8 +22,8 @@ def exists(
     """
     Check if a Nextmv Cloud application version exists.
 
-    This command is useful in scripting applications to verify the existence of
-    a Nextmv Cloud application version by its ID.
+    This command is useful in scripts to verify the existence of a Nextmv Cloud
+    application version by its ID.
 
     [bold][underline]Examples[/underline][/bold]
 
