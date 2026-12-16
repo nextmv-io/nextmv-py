@@ -19,8 +19,10 @@ list_application
 """
 
 import json
+import os
 import shutil
 import sys
+from collections.abc import Callable
 from datetime import datetime
 from enum import Enum
 from typing import Any
@@ -33,6 +35,7 @@ from nextmv import deprecated
 from nextmv._serialization import deflated_serialize_json
 from nextmv.base_model import BaseModel
 from nextmv.cloud import package
+from nextmv.cloud._archive import check_archive_size
 from nextmv.cloud.application._acceptance import ApplicationAcceptanceMixin
 from nextmv.cloud.application._batch_scenario import ApplicationBatchMixin
 from nextmv.cloud.application._ensemble import ApplicationEnsembleMixin
@@ -555,6 +558,7 @@ class Application(
         data: dict[str, Any] | str | None = None,
         json_configurations: dict[str, Any] | None = None,
         tar_file: str | None = None,
+        progress_callback: Callable[[int, int | None], None] | None = None,
     ) -> None:
         """
         Upload data to the provided upload URL.
@@ -579,7 +583,11 @@ class Application(
         tar_file : Optional[str], default=None
             If provided, this will be used to upload a tar file instead of
             a JSON string or dictionary. This is useful for uploading large
-            files that are already packaged as a tarball.
+            files that are already packaged as a tarball. The file is
+            streamed from disk and must not exceed 5 GiB.
+        progress_callback : Optional[Callable[[int, int | None], None]], default=None
+            Only used when uploading a `tar_file`. Called as the file is sent
+            with the number of bytes sent so far and the total size.
 
         Returns
         -------
@@ -590,6 +598,8 @@ class Application(
         ------
         requests.HTTPError
             If the response status code is not 2xx.
+        ValueError
+            If the `tar_file` exceeds the maximum size of 5 GiB.
 
         Examples
         --------
@@ -606,10 +616,14 @@ class Application(
         if data is not None and isinstance(data, dict):
             data = deflated_serialize_json(data, json_configurations=json_configurations)
 
+        if data is None and tar_file is not None and tar_file != "" and os.path.exists(tar_file):
+            check_archive_size(tar_file)
+
         self.client.upload_to_presigned_url(
             url=upload_url.upload_url if isinstance(upload_url, UploadURL) else upload_url,
             data=data,
             tar_file=tar_file,
+            progress_callback=progress_callback,
         )
 
     def upload_large_input(

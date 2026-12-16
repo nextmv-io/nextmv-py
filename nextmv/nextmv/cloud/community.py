@@ -20,7 +20,6 @@ clone_community_app
 import os
 import shutil
 import sys
-import tarfile
 import tempfile
 from collections.abc import Callable
 from typing import Any
@@ -31,6 +30,7 @@ import yaml
 from pydantic import AliasChoices, Field
 
 from nextmv.base_model import BaseModel
+from nextmv.cloud._archive import safe_extract
 from nextmv.cloud.client import Client
 from nextmv.local.registry import Registry
 from nextmv.logger import log
@@ -211,8 +211,7 @@ def clone_community_app(
 
     # Extract the tarball to a temporary directory to handle nested structure
     with tempfile.TemporaryDirectory() as temp_dir:
-        with tarfile.open(downloaded_object, "r:gz") as tar:
-            tar.extractall(path=temp_dir)
+        safe_extract(downloaded_object, temp_dir)
 
         # Find the extracted directory (typically the app name)
         extracted_items = os.listdir(temp_dir)
