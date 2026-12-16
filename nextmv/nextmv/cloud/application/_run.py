@@ -7,7 +7,6 @@ import os
 import pathlib
 import shutil
 import sys
-import tarfile
 import tempfile
 from collections import defaultdict
 from collections.abc import Callable, Iterable
@@ -17,6 +16,7 @@ import rich
 
 from nextmv._serialization import deflated_serialize_json
 from nextmv.base_model import BaseModel
+from nextmv.cloud._archive import package_directory, remove_package, safe_extract
 from nextmv.cloud.assets import RunAsset
 from nextmv.cloud.client import get_size
 from nextmv.cloud.input_set import ManagedInput
@@ -543,11 +543,19 @@ class ApplicationRunMixin:
         download_url = download_url_response["download_url"]
         asset_type = download_url_response.get("type", "json")
 
+        headers = {"Content-Type": "application/json" if asset_type == "json" else "application/octet-stream"}
+
+        # Stream the content to disk when saving to a file, so that large
+        # assets are never held in memory as a whole.
+        if destination is not None and not isinstance(destination, io.BytesIO):
+            self.client.download_from_presigned_url(url=download_url, destination=destination, headers=headers)
+            return None
+
         # Now, download the asset content using the download_url.
         download_response = self.client.request(
             method="GET",
             endpoint=download_url,
-            headers={"Content-Type": "application/json" if asset_type == "json" else "application/octet-stream"},
+            headers=headers,
         )
 
         # Save the content to the specified destination.
@@ -555,13 +563,9 @@ class ApplicationRunMixin:
             if asset_type == "json":
                 return download_response.json()
             return download_response.content
-        elif isinstance(destination, io.BytesIO):
-            destination.write(download_response.content)
-            return None
-        else:
-            with open(destination, "wb") as file:
-                file.write(download_response.content)
-            return None
+
+        destination.write(download_response.content)
+        return None
 
     def list_assets(self: "Application", run_id: str) -> list[RunAsset]:
         """
@@ -1040,11 +1044,6 @@ class ApplicationRunMixin:
             return response.json()
 
         download_url = DownloadURL.from_dict(response.json())
-        download_response = self.client.request(
-            method="GET",
-            endpoint=download_url.url,
-            headers={"Content-Type": "application/json"},
-        )
 
         # See whether we can return the input directly or need to save to the given
         # directory
@@ -1053,19 +1052,17 @@ class ApplicationRunMixin:
                 raise ValueError(
                     "If the input format is not JSON, an output_dir_path must be provided.",
                 )
-            if not os.path.exists(output_dir_path):
-                os.makedirs(output_dir_path, exist_ok=True)
 
-            # Save .tar.gz file to a temp directory and extract contents to output_dir_path
-            with tempfile.TemporaryDirectory() as tmpdirname:
-                temp_tar_path = os.path.join(tmpdirname, f"{run_id}.tar.gz")
-                with open(temp_tar_path, "wb") as f:
-                    f.write(download_response.content)
-                shutil.unpack_archive(temp_tar_path, output_dir_path)
+            self.__download_and_extract(url=download_url.url, run_id=run_id, output_dir_path=output_dir_path)
 
             return
 
         # JSON input can be returned directly.
+        download_response = self.client.request(
+            method="GET",
+            endpoint=download_url.url,
+            headers={"Content-Type": "application/json"},
+        )
         return download_response.json()
 
     def run_metadata(self: "Application", run_id: str) -> RunInformation:
@@ -1330,26 +1327,18 @@ class ApplicationRunMixin:
             return json_resp
 
         download_url = DownloadURL.from_dict(json_resp)
-        download_response = self.client.request(
-            method="GET",
-            endpoint=download_url.url,
-            headers={"Content-Type": "application/json"},
-        )
 
         # If the run is JSON, we can just return the large output immediately.
         if is_json:
+            download_response = self.client.request(
+                method="GET",
+                endpoint=download_url.url,
+                headers={"Content-Type": "application/json"},
+            )
             return download_response.json()
 
         # At this point, we know that we are working with non-JSON data.
-        if not os.path.exists(output_dir_path):
-            os.makedirs(output_dir_path, exist_ok=True)
-
-        # Save .tar.gz file to a temp directory and extract contents to output_dir_path
-        with tempfile.TemporaryDirectory() as tmpdirname:
-            temp_tar_path = os.path.join(tmpdirname, f"{run_id}.tar.gz")
-            with open(temp_tar_path, "wb") as f:
-                f.write(download_response.content)
-            shutil.unpack_archive(temp_tar_path, output_dir_path)
+        self.__download_and_extract(url=download_url.url, run_id=run_id, output_dir_path=output_dir_path)
 
     def run_result(self: "Application", run_id: str, output_dir_path: str | None = ".") -> RunResult:
         """
@@ -1618,39 +1607,37 @@ class ApplicationRunMixin:
             output_dir_path=output_dir_path,
         )
 
+    def __download_and_extract(self: "Application", url: str, run_id: str, output_dir_path: str) -> None:
+        """
+        Auxiliary function that streams the `.tar.gz` archive behind a
+        presigned download URL to a temporary file and safely extracts its
+        contents to `output_dir_path`, which is created if needed.
+        """
+
+        os.makedirs(output_dir_path, exist_ok=True)
+        with tempfile.TemporaryDirectory() as tmpdirname:
+            temp_tar_path = os.path.join(tmpdirname, f"{run_id}.tar.gz")
+            self.client.download_from_presigned_url(
+                url=url,
+                destination=temp_tar_path,
+                headers={"Content-Type": "application/json"},
+            )
+            safe_extract(temp_tar_path, output_dir_path)
+
     def _package_inputs(self: "Application", dir_path: str) -> str:
         """
         This is an auxiliary function for packaging the inputs found in the
         provided `dir_path`. All the files found in the directory are tarred and
         g-zipped. This function returns the tar file path that contains the
-        packaged inputs.
+        packaged inputs. The tar file is created in a new temporary directory,
+        which the caller should remove with `remove_package` once the tar file
+        has been uploaded.
+
+        Raises a `ValueError` if the files exceed the limits for multi-file
+        content (number of files, uncompressed and compressed size).
         """
 
-        # Create a temporary directory for the output
-        output_dir = tempfile.mkdtemp(prefix="nextmv-inputs-out-")
-
-        # Define the output tar file name and path
-        tar_filename = "inputs.tar.gz"
-        tar_file_path = os.path.join(output_dir, tar_filename)
-
-        # Create the tar.gz file
-        with tarfile.open(tar_file_path, "w:gz") as tar:
-            for root, _, files in os.walk(dir_path):
-                for file in files:
-                    if file == tar_filename:
-                        continue
-
-                    file_path = os.path.join(root, file)
-
-                    # Skip directories, only process files
-                    if os.path.isdir(file_path):
-                        continue
-
-                    # Create relative path for the archive
-                    arcname = os.path.relpath(file_path, start=dir_path)
-                    tar.add(file_path, arcname=arcname)
-
-        return tar_file_path
+        return package_directory(dir_path)
 
     def __new_run(  # noqa: C901
         self: "Application",
@@ -1672,15 +1659,13 @@ class ApplicationRunMixin:
         Auxiliary method to start a new run.
         """
 
-        tar_file = ""
-        if input_dir_path is not None and input_dir_path != "":
+        input_dir_used = input_dir_path is not None and input_dir_path != ""
+        if input_dir_used:
             if not os.path.exists(input_dir_path):
                 raise ValueError(f"Directory {input_dir_path} does not exist.")
 
             if not os.path.isdir(input_dir_path):
                 raise ValueError(f"Path {input_dir_path} is not a directory.")
-
-            tar_file = self._package_inputs(input_dir_path)
 
         input_data = self.__extract_input_data(input)
 
@@ -1701,11 +1686,20 @@ class ApplicationRunMixin:
         if self.__upload_url_required(
             uploaded_input_used=upload_id_used or managed_input_used,
             input_size=input_size,
-            tar_file=tar_file,
+            input_dir_used=input_dir_used,
             input=input,
         ):
-            upload_url = self.upload_url()
-            self.upload_data(data=input_data, upload_url=upload_url, tar_file=tar_file)
+            if input_dir_used:
+                # Package first, so that limits are checked before any request.
+                tar_file = self._package_inputs(input_dir_path)
+                try:
+                    upload_url = self.upload_url()
+                    self.upload_data(data=input_data, upload_url=upload_url, tar_file=tar_file)
+                finally:
+                    remove_package(tar_file)
+            else:
+                upload_url = self.upload_url()
+                self.upload_data(data=input_data, upload_url=upload_url)
             upload_id = upload_url.upload_id
             upload_id_used = True
 
@@ -1862,7 +1856,7 @@ class ApplicationRunMixin:
         self: "Application",
         uploaded_input_used: bool,
         input_size: int,
-        tar_file: str,
+        input_dir_used: bool,
         input: Input | dict[str, Any] | BaseModel | str = None,
     ) -> bool:
         """
@@ -1878,7 +1872,7 @@ class ApplicationRunMixin:
             non_json_payload = True
         elif isinstance(input, Input) and input.input_format != ContentFormat.JSON:
             non_json_payload = True
-        elif tar_file is not None and tar_file != "":
+        elif input_dir_used:
             non_json_payload = True
 
         size_exceeds = input_size > _MAX_RUN_SIZE
@@ -1991,7 +1985,11 @@ class ApplicationRunMixin:
             upload_input = tracked_run.input.data
 
         # Actually uploads the input.
-        self.upload_data(data=upload_input, upload_url=url_input, tar_file=input_tar_file)
+        try:
+            self.upload_data(data=upload_input, upload_url=url_input, tar_file=input_tar_file)
+        finally:
+            if input_tar_file != "":
+                remove_package(input_tar_file)
 
         return url_input.upload_id
 
@@ -2023,7 +2021,11 @@ class ApplicationRunMixin:
             upload_output = tracked_run.output.to_dict()
 
         # Actually uploads the output.
-        self.upload_data(data=upload_output, upload_url=url_output, tar_file=output_tar_file)
+        try:
+            self.upload_data(data=upload_output, upload_url=url_output, tar_file=output_tar_file)
+        finally:
+            if output_tar_file != "":
+                remove_package(output_tar_file)
 
         return url_output.upload_id
 
