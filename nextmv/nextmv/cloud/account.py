@@ -138,7 +138,6 @@ class Queue(BaseModel):
     runs: list[QueuedRun]
     """List of runs in the queue."""
 
-
 class AccountMember(BaseModel):
     """
     A member of a Nextmv Cloud account (organization).
@@ -178,7 +177,6 @@ class AccountMember(BaseModel):
     """Role of the account member."""
     pending_invite: bool | None = None
     """Whether the member has a pending invite."""
-
 
 class Account(BaseModel):
     """

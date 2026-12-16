@@ -64,7 +64,8 @@ class TestPackageDirectory(unittest.TestCase):
         try:
             with tarfile.open(tar_path) as tar:
                 names = sorted(tar.getnames())
-            self.assertEqual(names, ["a.csv", os.path.join("nested", "deep", "b.json")])
+            # Archive member names always use "/", whatever the OS.
+            self.assertEqual(names, ["a.csv", "nested/deep/b.json"])
         finally:
             remove_package(tar_path)
 
