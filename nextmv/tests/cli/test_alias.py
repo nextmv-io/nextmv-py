@@ -2,6 +2,7 @@
 Unit tests for the aliases of command trees of the Nextmv CLI.
 """
 
+import re
 import unittest
 from typing import Annotated
 
@@ -228,6 +229,31 @@ class TestAliasGroup(unittest.TestCase):
         )
 
         self.assertEqual(result.exit_code, 2)
+
+    def test_missing_option_error_lists_envvars(self):
+        cases = [
+            (
+                "workspace",
+                "Missing option '--workspace-id' / '--app-id' / '-a' "
+                "(env var: 'SAMPLE_APP_ID', 'SAMPLE_WORKSPACE_ID').",
+            ),
+            ("app", "Missing option '--app-id' / '-a' (env var: 'SAMPLE_APP_ID')."),
+        ]
+
+        for group, expected in cases:
+            with self.subTest(group=group):
+                result = self.runner.invoke(
+                    self.cli,
+                    [group, "show"],
+                    env={"SAMPLE_APP_ID": None, "SAMPLE_WORKSPACE_ID": None},
+                )
+
+                # Ignore ANSI styles, and how the error box wraps the message.
+                output = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+                output = re.sub(r"[\s│]+", " ", output)
+
+                self.assertEqual(result.exit_code, 2)
+                self.assertIn(expected, output)
 
     def test_group_without_help(self):
         tree = typer.Typer()

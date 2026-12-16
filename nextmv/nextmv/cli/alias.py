@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import typer
 from typer.core import TyperArgument, TyperCommand, TyperGroup, TyperOption
 
 # Help text is only rewritten where a word stands on its own. A word joined to
@@ -133,6 +134,44 @@ def _add_note(help_text: str | None, note: str) -> str:
     return f"{first} {note}{separator}{rest}"
 
 
+class _AliasOption(TyperOption):
+    """
+    An option of an alias, whose error hint lists all the environment
+    variables that it reads.
+
+    `TyperOption` formats its environment variables as a single string, which
+    shows a list of them as a Python list, e.g. "(env var: '['A', 'B']')".
+    """
+
+    def get_error_hint(self, ctx: typer.Context) -> str:
+        """
+        Get the hint that identifies the option in error messages, e.g.
+        "'--workspace-id' / '--app-id' / '-a' (env var: 'NEXTMV_APP_ID',
+        'NEXTMV_WORKSPACE_ID')".
+
+        Parameters
+        ----------
+        ctx : typer.Context
+            The context of the command.
+
+        Returns
+        -------
+        str
+            The error hint.
+        """
+
+        # Skip the hint of TyperOption, and use the one of its base class,
+        # which only has the option names.
+        hint = super(TyperOption, self).get_error_hint(ctx)
+        if not self.show_envvar or self.envvar is None:
+            return hint
+
+        envvars = [self.envvar] if isinstance(self.envvar, str) else self.envvar
+        quoted = ", ".join(f"'{envvar}'" for envvar in envvars)
+
+        return f"{hint} (env var: {quoted})"
+
+
 class _Rewriter:
     """
     Rewrites commands and their parameters with the terms of an alias.
@@ -217,6 +256,11 @@ class _Rewriter:
             param.envvar = envvars[0] if len(envvars) == 1 else envvars
         elif param.envvar:
             param.envvar = self._with_aliases(list(param.envvar), first=False)
+
+        # An option can now read several environment variables, which its
+        # error hint must be able to show.
+        if type(param) is TyperOption:
+            param.__class__ = _AliasOption
 
     def text(self, text: str) -> str:
         """
