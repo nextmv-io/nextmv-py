@@ -15,7 +15,7 @@ get_size(obj)
 """
 
 import os
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 from typing import IO, Any
 from urllib.parse import urljoin, urlparse
@@ -73,6 +73,41 @@ to 500 MiB.
 # Some useful constants.
 _API_KEY_KEY = "apikey"
 _ENDPOINT_KEY = "endpoint"
+
+_TRANSFER_CHUNK_SIZE: int = 1024 * 1024
+"""int: Size of the chunks (1 MiB) used when streaming presigned downloads."""
+
+
+class _ProgressReader:
+    """
+    Wraps a binary file for streaming uploads with `requests`.
+
+    `requests` sets the `Content-Length` header from `__len__` and `tell`, and
+    `urllib3` rewinds the body via `tell` and `seek` before retrying a
+    request. Reads are reported to the optional callback with the number of
+    bytes read so far and the total size, so that progress starts over when
+    the body is rewound.
+    """
+
+    def __init__(self, file: IO[bytes], callback: Callable[[int, int | None], None] | None = None):
+        self._file = file
+        self._callback = callback
+        self._size = os.fstat(file.fileno()).st_size
+
+    def __len__(self) -> int:
+        return self._size
+
+    def read(self, size: int = -1) -> bytes:
+        chunk = self._file.read(size)
+        if self._callback is not None:
+            self._callback(self._file.tell(), self._size)
+        return chunk
+
+    def seek(self, offset: int, whence: int = os.SEEK_SET) -> int:
+        return self._file.seek(offset, whence)
+
+    def tell(self) -> int:
+        return self._file.tell()
 
 
 @dataclass
@@ -466,17 +501,7 @@ class Client:
                 + f"the maximum allowed size of {_MAX_LAMBDA_PAYLOAD_SIZE} bytes"
             )
 
-        session = requests.Session()
-        retries = Retry(
-            total=self.max_retries,
-            backoff_factor=self.backoff_factor,
-            backoff_jitter=self.backoff_jitter,
-            backoff_max=self.backoff_max,
-            status_forcelist=self.status_forcelist,
-            allowed_methods=self.allowed_methods,
-        )
-        adapter = HTTPAdapter(max_retries=retries)
-        session.mount("https://", adapter)
+        session = self.__new_session()
 
         kwargs: dict[str, Any] = {
             "url": urljoin(self.url, endpoint),
@@ -753,6 +778,7 @@ class Client:
         url: str,
         json_configurations: dict[str, Any] | None = None,
         tar_file: str | None = None,
+        progress_callback: Callable[[int, int | None], None] | None = None,
     ) -> None:
         """
         Uploads data to a presigned URL.
@@ -777,7 +803,13 @@ class Client:
             If provided, this will be used to upload a tar file instead of
             a JSON string or dictionary. This is useful for uploading large
             files that are already packaged as a tarball. If this is provided,
-            `data` is expected to be `None`.
+            `data` is expected to be `None`. The file is streamed from disk,
+            so it is never held in memory as a whole.
+        progress_callback : Callable[[int, int | None], None], optional
+            Only used when uploading a `tar_file`. Called as the file is read
+            for sending, with the number of bytes read so far and the total
+            size of the file. If a request is retried, the reported progress
+            starts over.
 
         Raises
         ------
@@ -820,6 +852,108 @@ class Client:
             else:
                 raise ValueError("data must be a dictionary or a string")
 
+        if upload_data is None:
+            if tar_file is None or tar_file == "":
+                raise ValueError("either data or tar_file must be provided")
+            if not os.path.exists(tar_file):
+                raise ValueError(f"tar_file {tar_file} does not exist")
+
+            # Stream the file from disk instead of reading it into memory, as
+            # multi-file archives can be several GiB in size.
+            with open(tar_file, "rb") as f:
+                self.__put_to_presigned_url(url=url, data=_ProgressReader(f, progress_callback))
+            return
+
+        self.__put_to_presigned_url(url=url, data=upload_data)
+
+    def download_from_presigned_url(
+        self,
+        url: str,
+        destination: str | os.PathLike,
+        headers: dict[str, str] | None = None,
+        progress_callback: Callable[[int, int | None], None] | None = None,
+    ) -> None:
+        """
+        Downloads the content behind a presigned URL to a file.
+
+        The content is streamed to disk in chunks, so that large files (e.g.,
+        multi-file run inputs and outputs of several GiB) are never held in
+        memory as a whole.
+
+        Parameters
+        ----------
+        url : str
+            The presigned URL to download from.
+        destination : str | os.PathLike
+            Path of the file to write the downloaded content to. The file is
+            created or overwritten.
+        headers : dict[str, str], optional
+            Headers to send with the request. Note that the client's
+            authentication headers are not sent to presigned URLs.
+        progress_callback : Callable[[int, int | None], None], optional
+            Called after each chunk is written with the number of bytes
+            written so far and the total number of bytes, if known.
+
+        Raises
+        ------
+        requests.HTTPError
+            If the download request fails.
+
+        Examples
+        --------
+        >>> client = Client(api_key="YOUR_API_KEY")
+        >>> client.download_from_presigned_url(  # doctest: +SKIP
+        ...     url="PRE_SIGNED_URL",
+        ...     destination="/tmp/output.tar.gz",
+        ... )
+        """
+
+        session = self.__new_session()
+        try:
+            response = session.get(url=url, headers=headers, timeout=self.timeout, stream=True)
+        except requests.exceptions.ConnectionError as e:
+            raise requests.exceptions.ConnectionError(
+                "could not connect to download URL: the server may be unreachable. "
+                "Check your network connectivity and verify the URL is correct."
+            ) from e
+        except requests.exceptions.Timeout as e:
+            raise requests.exceptions.Timeout(
+                f"download request timed out after {self.timeout}s. "
+                "The server may be unreachable or under heavy load. "
+                "Consider increasing the `timeout` attribute on the Client."
+            ) from e
+
+        with response:
+            try:
+                response.raise_for_status()
+            except requests.HTTPError as e:
+                err = requests.HTTPError(
+                    f"download from presigned URL failed with "
+                    f"status code {response.status_code} and message: {response.text}"
+                )
+                err.response = response
+                raise err from e
+
+            total = response.headers.get("Content-Length")
+            total_bytes = int(total) if total is not None and total.isdigit() else None
+            written = 0
+            with open(destination, "wb") as f:
+                try:
+                    for chunk in response.iter_content(chunk_size=_TRANSFER_CHUNK_SIZE):
+                        f.write(chunk)
+                        written += len(chunk)
+                        if progress_callback is not None:
+                            progress_callback(written, total_bytes)
+                except (requests.exceptions.ConnectionError, requests.exceptions.ChunkedEncodingError) as e:
+                    expected = f" of {total_bytes}" if total_bytes is not None else ""
+                    raise requests.exceptions.ConnectionError(
+                        f"download from presigned URL was interrupted after {written}{expected} bytes. "
+                        "Check your network connectivity and try again."
+                    ) from e
+
+    def __new_session(self) -> requests.Session:
+        """Creates a session that retries requests based on the client's settings."""
+
         session = requests.Session()
         retries = Retry(
             total=self.max_retries,
@@ -832,23 +966,14 @@ class Client:
         adapter = HTTPAdapter(max_retries=retries)
         session.mount("https://", adapter)
 
-        kwargs: dict[str, Any] = {
-            "url": url,
-            "timeout": self.timeout,
-        }
+        return session
 
-        if upload_data is not None:
-            kwargs["data"] = upload_data
-        elif tar_file is not None and tar_file != "":
-            if not os.path.exists(tar_file):
-                raise ValueError(f"tar_file {tar_file} does not exist")
-            with open(tar_file, "rb") as f:
-                kwargs["data"] = f.read()
-        else:
-            raise ValueError("either data or tar_file must be provided")
+    def __put_to_presigned_url(self, url: str, data: "str | _ProgressReader") -> None:
+        """Sends a PUT request with the given body to a presigned URL."""
 
+        session = self.__new_session()
         try:
-            response = session.put(**kwargs)
+            response = session.put(url=url, data=data, timeout=self.timeout)
         except requests.exceptions.ConnectionError as e:
             raise requests.exceptions.ConnectionError(
                 "could not connect to upload URL: the server may be unreachable. "

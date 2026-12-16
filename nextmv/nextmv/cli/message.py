@@ -4,7 +4,8 @@ formatting. Logging, in general, is always printed to stderr.
 """
 
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from enum import Enum
 from typing import Any
 
@@ -13,6 +14,7 @@ import rich
 import rich.markup
 import typer
 from rich.console import Console
+from rich.progress import BarColumn, DownloadColumn, Progress, TextColumn, TimeRemainingColumn, TransferSpeedColumn
 from rich.rule import Rule
 
 from nextmv.content_format import ContentFormat
@@ -92,6 +94,44 @@ def in_progress(msg: str) -> None:
     """
 
     message(msg, emoji=":hourglass_flowing_sand:")
+
+
+@contextmanager
+def transfer_progress(msg: str) -> Iterator[Callable[[int, int | None], None]]:
+    """
+    Show a progress bar for a file transfer on stderr. Yields a callback to
+    report progress with the number of bytes transferred so far and the
+    total number of bytes, if known. The bar is removed when done. Without a
+    terminal (e.g., when stderr is redirected), only the message is printed.
+
+    Parameters
+    ----------
+    msg : str
+        The message to display next to the progress bar.
+    """
+
+    console = Console(file=sys.stderr, highlight=False)
+    if not console.is_terminal:
+        in_progress(msg)
+        yield lambda done, total: None
+        return
+
+    progress = Progress(
+        TextColumn(f":hourglass_flowing_sand: {_format(msg)}"),
+        BarColumn(),
+        DownloadColumn(binary_units=True),
+        TransferSpeedColumn(),
+        TimeRemainingColumn(),
+        console=console,
+        transient=True,
+    )
+    task = progress.add_task("transfer", total=None)
+
+    def callback(done: int, total: int | None) -> None:
+        progress.update(task, completed=done, total=total)
+
+    with progress:
+        yield callback
 
 
 def success(msg: str) -> None:

@@ -13,8 +13,17 @@ import typer
 from nextmv.cli.cloud.run.get import handle_outputs
 from nextmv.cli.cloud.run.logs import handle_logs
 from nextmv.cli.configuration.config import build_cloud_app
-from nextmv.cli.message import enum_values, error, parse_content_format, print_json, success
+from nextmv.cli.message import (
+    enum_values,
+    error,
+    in_progress,
+    parse_content_format,
+    print_json,
+    success,
+    transfer_progress,
+)
 from nextmv.cli.options import AppIDOption, DebugOption, ProfileOption
+from nextmv.cloud._archive import remove_package
 from nextmv.cloud.application import Application
 from nextmv.content_format import ContentFormat
 from nextmv.input import InputFormat
@@ -359,6 +368,7 @@ def create(
         input=input,
         managed_input_id=managed_input_id,
         cloud_app=cloud_app,
+        upload_dir=True,
     )
     run_id = cloud_app.new_run(
         **input_kwarg,
@@ -515,6 +525,7 @@ def resolve_input_kwarg(
     input: str | None,
     managed_input_id: str | None,
     cloud_app: Application,
+    upload_dir: bool = False,
 ) -> dict[str, Any]:
     """
     Gets the keyword argument related to the input that is needed for the run
@@ -529,6 +540,10 @@ def resolve_input_kwarg(
         The input path, if provided.
     cloud_app : Application
         The cloud application instance.
+    upload_dir : bool
+        Whether to package and upload a directory input here, showing
+        progress, instead of passing the directory on to the SDK. Cloning
+        keeps passing the directory, as the SDK handles it differently there.
 
     Returns
     -------
@@ -560,17 +575,40 @@ def resolve_input_kwarg(
     if input_path.is_file():
         upload_url = cloud_app.upload_url()
         if tarfile.is_tarfile(input_path):
-            cloud_app.upload_data(data=None, upload_url=upload_url, tar_file=input_path)
+            with transfer_progress(msg="Uploading input...") as progress_callback:
+                cloud_app.upload_data(
+                    data=None,
+                    upload_url=upload_url,
+                    tar_file=input_path,
+                    progress_callback=progress_callback,
+                )
         else:
             input_data = input_path.read_text()
             cloud_app.upload_data(data=input_data, upload_url=upload_url)
 
         return {"upload_id": upload_url.upload_id}
 
-    # If the input is a directory, we give the path directly to the run method.
-    # Internally, the files will be tarred and uploaded.
     if input_path.is_dir():
-        return {"input_dir_path": input}
+        if not upload_dir:
+            # The SDK packages and uploads the directory internally.
+            return {"input_dir_path": input}
+
+        in_progress(msg="Packaging input...")
+        tar_file = cloud_app._package_inputs(dir_path=input)
+
+        try:
+            upload_url = cloud_app.upload_url()
+            with transfer_progress(msg="Uploading input...") as progress_callback:
+                cloud_app.upload_data(
+                    data=None,
+                    upload_url=upload_url,
+                    tar_file=tar_file,
+                    progress_callback=progress_callback,
+                )
+        finally:
+            remove_package(tar_file)
+
+        return {"upload_id": upload_url.upload_id}
 
     error(f"Input path [magenta]{input}[/magenta] does not exist.")
 

@@ -11,8 +11,9 @@ from typing import Annotated, Any
 import typer
 
 from nextmv.cli.configuration.config import build_cloud_app
-from nextmv.cli.message import error, in_progress, success
+from nextmv.cli.message import error, in_progress, success, transfer_progress
 from nextmv.cli.options import AppIDOption, DebugOption, ProfileOption
+from nextmv.cloud._archive import remove_package
 from nextmv.cloud.application import Application
 
 # Set up subcommand application.
@@ -113,8 +114,23 @@ def upload(
         cloud_app=cloud_app,
     )
 
-    in_progress(msg="Uploading data...")
-    cloud_app.upload_data(upload_url=upload_url, **data_kwarg)
+    tar_file = data_kwarg.get("tar_file")
+    if tar_file is None:
+        in_progress(msg="Uploading data...")
+        cloud_app.upload_data(upload_url=upload_url, **data_kwarg)
+        success(msg="Data uploaded successfully.")
+        return
+
+    # Only remove the tar file if we packaged it from a directory, never a
+    # tar file given by the user.
+    packaged = Path(input).is_dir()
+    try:
+        with transfer_progress(msg="Uploading data...") as progress_callback:
+            cloud_app.upload_data(upload_url=upload_url, progress_callback=progress_callback, **data_kwarg)
+    finally:
+        if packaged:
+            remove_package(tar_file)
+
     success(msg="Data uploaded successfully.")
 
 
@@ -159,8 +175,10 @@ def resolve_data_kwarg(stdin: str | None, input: str | None, cloud_app: Applicat
 
         return {"data": input_data}
 
-    # If the input is a directory, we need to tar the contents.
+    # If the input is a directory, we need to tar the contents. The caller is
+    # responsible for removing the tar file once it has been uploaded.
     if input_path.is_dir():
+        in_progress(msg="Packaging data...")
         tar_path = cloud_app._package_inputs(dir_path=str(input_path))
 
         return {"tar_file": tar_path}
