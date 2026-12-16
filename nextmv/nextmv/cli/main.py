@@ -296,6 +296,7 @@ def _handle_env_vars_and_profile(ctx: typer.Context) -> None:  # noqa: C901 # At
 
     # Warn if endpoint specs are conflicting.
     if endpoint_set:
+        endpoint = endpoint_var
         if not endpoint_var.startswith("https://") and not endpoint_var.startswith("http://"):
             endpoint = f"https://{endpoint_var}"
 
