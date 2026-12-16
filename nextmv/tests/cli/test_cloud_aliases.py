@@ -2,6 +2,7 @@
 Unit tests for the `nextmv cloud workspace` and `nextmv cloud build` aliases.
 """
 
+import importlib
 import inspect
 import re
 import unittest
@@ -46,8 +47,8 @@ class TestCloudAliases(unittest.TestCase):
     def test_aliases_are_listed(self):
         result = self.runner.invoke(cloud_app, ["--help"])
 
-        # Ignore how the table of commands wraps the help.
-        output = re.sub(r"[\s│]+", " ", result.output)
+        # Ignore ANSI styles (CI enables them) and how the table of commands wraps the help.
+        output = re.sub(r"[\s│]+", " ", re.sub(r"\x1b\[[0-9;]*m", "", result.output))
 
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertIn("build Create and manage Nextmv Cloud workspace builds. Alias of nextmv cloud version.", output)
@@ -98,8 +99,9 @@ class TestCloudAliases(unittest.TestCase):
         self.assertEqual(options["app_id"].envvar, "NEXTMV_APP_ID")
         self.assertEqual(options["version_yes"].rich_help_panel, "Version control")
 
-    @patch("nextmv.cli.cloud.app.get.Client")
-    @patch("nextmv.cli.cloud.app.get.Application")
+    # Patch the module object: `nextmv.cli.cloud.app` is shadowed by the Typer app in the package.
+    @patch.object(importlib.import_module("nextmv.cli.cloud.app.get"), "Client")
+    @patch.object(importlib.import_module("nextmv.cli.cloud.app.get"), "Application")
     def test_workspace_get(self, mock_application, mock_client):
         mock_application.get.return_value.to_dict.return_value = {"id": "hare-app"}
         cases = [
