@@ -35,6 +35,10 @@ _CACHE_INFO_FILE = "cache_info.json"
 """Name of the metadata file stored alongside each cached entry."""
 _DEP_TARBALL_NAME = "installed.tar.gz"
 """Name of the per-package tarball containing installed files for a single package."""
+_DEP_FORMAT_VERSION = "2"
+"""Version of the per-package tarball format, part of every cache key. Bump it
+to invalidate tarballs cached by older versions (v2: built with
+`--link-mode=copy`; older ones may contain symlinks into the local uv cache)."""
 _MAX_DEPS = 2000
 """Maximum number of individual package tarballs to keep in the cache."""
 _MAX_DEP_BYTES = 5 * 1024**3
@@ -136,7 +140,7 @@ def dep_cache_key(name: str, version: str, python_version: str, platform: str, i
         The target platform string (e.g. `"aarch64-manylinux_2_34"`).
     index : str, default=""
         A description of the package indexes the package was resolved against.
-        Empty for the default index, which keeps existing keys unchanged.
+        Empty for the default index.
 
     Returns
     -------
@@ -145,7 +149,7 @@ def dep_cache_key(name: str, version: str, python_version: str, platform: str, i
     """
 
     normalized = re.sub(r"[-_.]+", "_", name.lower())
-    raw = f"{normalized}=={version}|{python_version}|{platform}"
+    raw = f"{normalized}=={version}|{python_version}|{platform}|fmt{_DEP_FORMAT_VERSION}"
     if index:
         raw += f"|{index}"
 

@@ -1,5 +1,6 @@
 """Tests for the nextmv.cache module."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -112,6 +113,14 @@ class TestPackageCacheKey(unittest.TestCase):
         k1 = dep_cache_key("pydantic", "2.9.2", "3.11", "aarch64-unknown-linux-gnu")
         k2 = dep_cache_key("pydantic", "2.9.2", "3.11", "aarch64-unknown-linux-gnu", "")
         self.assertEqual(k1, k2)
+
+    def test_key_differs_from_pre_format_version_keys(self):
+        # Tarballs cached before `--link-mode=copy` may hold symlinks; their
+        # keys must no longer match.
+        old_raw = "pydantic==2.9.2|3.11|aarch64-unknown-linux-gnu"
+        old_key = hashlib.sha256(old_raw.encode()).hexdigest()
+        k = dep_cache_key("pydantic", "2.9.2", "3.11", "aarch64-unknown-linux-gnu")
+        self.assertNotEqual(k, old_key)
 
     def test_returns_hex_string(self):
         k = dep_cache_key("pydantic", "2.9.2", "3.11", "aarch64-unknown-linux-gnu")

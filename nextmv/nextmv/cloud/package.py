@@ -51,6 +51,13 @@ page-aligned I/O buffer size that balances syscall overhead against memory
 pressure for sequential reads and writes.
 """
 
+_UV_LINK_MODE_ARGS = ["--link-mode=copy"]
+"""
+Forces `uv` to copy installed files. A user-level `link-mode = "symlink"`
+(uv.toml or UV_LINK_MODE) would otherwise fill the install directory with
+symlinks into the local uv cache, which Nextmv Cloud rejects.
+"""
+
 
 def package(
     app_dir: str,
@@ -852,6 +859,7 @@ def _install_and_compress_package(
                 "--only-binary=:all:",
                 "--target",
                 install_dir,
+                *_UV_LINK_MODE_ARGS,
                 "--quiet",
                 f"--python-platform={uv_platform}",
                 f"--python-version={python_version}",
@@ -906,7 +914,7 @@ def _compress_install_dir(install_dir: str, work_dir: str, out_dir: str, safe_na
     tmp_tar_path = os.path.join(work_dir, "pkg.tar")
 
     with tarfile.open(tmp_tar_path, mode="w") as tar_obj:
-        tar_obj.add(install_dir, arcname=dep_arcname)
+        tar_obj.add(install_dir, arcname=dep_arcname, filter=_only_files_and_dirs)
         # Byte offset where EOF marker begins; captured before close()
         # appends EOF blocks.
         entry_end = tar_obj.offset
@@ -923,6 +931,39 @@ def _compress_install_dir(install_dir: str, work_dir: str, out_dir: str, safe_na
                 remaining -= len(chunk)
 
     return tar_path
+
+
+def _only_files_and_dirs(member: tarfile.TarInfo) -> tarfile.TarInfo:
+    """`tarfile` filter that rejects anything but regular files and directories.
+
+    Nextmv Cloud only accepts regular files and directories in the app
+    tarball. Failing here gives a clear local error instead of a rejected push
+    (``unknown header in tar file``).
+
+    Parameters
+    ----------
+    member : tarfile.TarInfo
+        The entry about to be added to the archive.
+
+    Returns
+    -------
+    tarfile.TarInfo
+        The unchanged entry, if it is a regular file or directory.
+
+    Raises
+    ------
+    Exception
+        If the entry is a symlink, hardlink or any other special file.
+    """
+
+    if member.isfile() or member.isdir():
+        return member
+
+    raise Exception(
+        f"unsupported entry in installed dependencies: {member.name} (tar type {member.type!r}). "
+        "Only regular files and directories can be pushed. Check your uv configuration "
+        "(e.g. `link-mode` in uv.toml or the UV_LINK_MODE environment variable)."
+    )
 
 
 def _install_and_compress_direct(
@@ -1003,6 +1044,7 @@ def _install_and_compress_direct(
                 "--no-deps",
                 "--target",
                 install_dir,
+                *_UV_LINK_MODE_ARGS,
                 "--quiet",
                 f"--python-platform={uv_platform}",
                 f"--python-version={python_version}",
