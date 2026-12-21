@@ -2,12 +2,17 @@ import os
 import platform
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from nextmv.cloud.package import (
+    _compress_install_dir,
     _get_shell_command_elements,
     _index_cache_fingerprint,
+    _install_and_compress_direct,
+    _install_and_compress_package,
     _parse_direct_requirements,
     _parse_index_options,
     _parse_lockfile,
@@ -213,3 +218,63 @@ class TestPackageDir(unittest.TestCase):
         else:
             command = _get_shell_command_elements("echo 'Hello World'")
             subprocess.run(command, check=True)
+
+
+class TestUvLinkMode(unittest.TestCase):
+    """uv must copy files: user config such as `link-mode = "symlink"` would
+    otherwise put symlinks into the tarball, which Nextmv Cloud rejects."""
+
+    def _uv_command(self, install_fn, **kwargs) -> list[str]:
+        with tempfile.TemporaryDirectory() as out_dir:
+            with (
+                patch("nextmv.cloud.package.subprocess.run") as run,
+                patch("nextmv.cloud.package._compress_install_dir"),
+            ):
+                run.return_value = subprocess.CompletedProcess(args=[], returncode=0, stdout="")
+                install_fn(
+                    uv_bin="uv",
+                    python_version="3.11",
+                    uv_platform="x86_64-manylinux_2_28",
+                    app_dir=out_dir,
+                    out_dir=out_dir,
+                    **kwargs,
+                )
+                return run.call_args.args[0]
+
+    def test_package_install_copies_files(self):
+        cmd = self._uv_command(_install_and_compress_package, name="six", version="1.16.0")
+        self.assertIn("--link-mode=copy", cmd)
+
+    def test_direct_install_copies_files(self):
+        cmd = self._uv_command(_install_and_compress_direct, spec="../../", index=0)
+        self.assertIn("--link-mode=copy", cmd)
+
+
+class TestCompressInstallDir(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.install_dir = os.path.join(self.tmp, "pkg")
+        os.makedirs(os.path.join(self.install_dir, "mod"))
+        with open(os.path.join(self.install_dir, "mod", "__init__.py"), "w") as f:
+            f.write("x = 1\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def test_regular_files_and_dirs(self):
+        tar_path = _compress_install_dir(self.install_dir, self.tmp, self.tmp, "mod-1.0")
+        # The per-package stream has no EOF block on purpose; read it in
+        # stream mode and ignore the missing trailer.
+        with tarfile.open(tar_path, "r|gz", ignore_zeros=True) as tar:
+            types = {m.type for m in tar}
+        self.assertTrue(types <= {tarfile.REGTYPE, tarfile.DIRTYPE})
+
+    def test_symlink_is_rejected(self):
+        target = os.path.join(self.install_dir, "mod", "__init__.py")
+        try:
+            os.symlink(target, os.path.join(self.install_dir, "link.py"))
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks not supported on this system")
+
+        with self.assertRaisesRegex(Exception, "unsupported entry .*link.py"):
+            _compress_install_dir(self.install_dir, self.tmp, self.tmp, "mod-1.0")
