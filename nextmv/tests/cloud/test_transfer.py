@@ -20,6 +20,7 @@ import requests
 from nextmv.cloud import Application, Client, _archive
 from nextmv.cloud.client import _ProgressReader
 from nextmv.content_format import ContentFormat
+from nextmv.run import RunInformation
 
 _PAYLOAD_SIZE = 3 * 1024 * 1024 + 123  # Not a multiple of any chunk size.
 
@@ -278,6 +279,122 @@ class TestRunMultiFile(unittest.TestCase):
             self.app.run_output("run-1", output_dir_path=out)
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "escaped.txt")))
         self.assertTrue(os.path.isfile(os.path.join(out, "kept.txt")))
+
+
+def _run_information(status: str, output_type: str = "multi-file", output_size: int = 4 * 1024**3) -> RunInformation:
+    """A real `RunInformation`, shaped like a `GET /runs/{id}/metadata` response."""
+    return RunInformation.from_dict(
+        {
+            "id": "run-1",
+            "user_email": "user@example.com",
+            "name": "large output",
+            "description": "",
+            "metadata": {
+                "status": status,
+                "status_v2": status,
+                "created_at": "2026-12-21T17:38:33Z",
+                "duration": 9390,
+                "input_size": 1024,
+                "output_size": output_size,
+                "error": "" if status == "succeeded" else "boom",
+                "application_id": "app",
+                "application_instance_id": "latest",
+                "application_version_id": "",
+                "run_type": {"type": "standard", "definition_id": "", "reference_id": ""},
+                "format": {"input": {"type": "multi-file"}, "output": {"type": output_type}},
+            },
+        }
+    )
+
+
+class TestRunResultLargeOutput(unittest.TestCase):
+    """`run_result` must not depend on `GET /runs/{id}` for succeeded runs with a
+    URL download: that endpoint's response time grows with the output size and
+    exceeds the API gateway timeout for outputs of about 1 GiB and more."""
+
+    _URL = {"url": "https://s3.example.invalid/output.tar.gz"}
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.app = Application(id="app", client=_mock_client())
+        self.out = os.path.join(self.tmp, "out")
+
+        src = os.path.join(self.tmp, "solution.csv")
+        with open(src, "w") as f:
+            f.write("a,b\n")
+        self.archive = os.path.join(self.tmp, "served.tar.gz")
+        with tarfile.open(self.archive, "w:gz") as tar:
+            tar.add(src, arcname="solution.csv")
+        self.app.client.download_from_presigned_url.side_effect = lambda url, destination, **_: shutil.copy(
+            self.archive, destination
+        )
+
+    def _respond(self, run_response: dict | None = None):
+        """Serves the output URL for `/output` and `run_response` for `/runs/{id}`."""
+
+        def request(method, endpoint, query_params=None, **_):
+            response = Mock()
+            if endpoint.endswith("/output"):
+                response.json.return_value = dict(self._URL)
+            elif run_response is not None and endpoint.endswith("/runs/run-1"):
+                response.json.return_value = run_response
+            else:
+                raise AssertionError(f"unexpected request: {method} {endpoint}")
+            return response
+
+        self.app.client.request.side_effect = request
+
+    def _endpoints(self) -> list[str]:
+        return [c.kwargs["endpoint"] for c in self.app.client.request.call_args_list]
+
+    def test_succeeded_multi_file_skips_run_endpoint(self):
+        self._respond()
+        with patch.object(Application, "run_information", return_value=_run_information("succeeded")):
+            result = self.app.run_result("run-1", output_dir_path=self.out)
+
+        self.assertEqual(self._endpoints(), ["v1/applications/app/runs/run-1/output"])
+        with open(os.path.join(self.out, "solution.csv")) as f:
+            self.assertEqual(f.read(), "a,b\n")
+        self.assertEqual(result.id, "run-1")
+        self.assertEqual(result.metadata.output_size, 4 * 1024**3)
+        self.assertEqual(result.output, self._URL)  # As before, from the URL response.
+        self.assertIn("run-1", result.console_url)
+
+    def test_succeeded_with_polling_skips_run_endpoint(self):
+        self._respond()
+        with patch.object(Application, "run_information", return_value=_run_information("succeeded")):
+            self.app.run_result_with_polling("run-1", output_dir_path=self.out)
+
+        self.assertEqual(self._endpoints(), ["v1/applications/app/runs/run-1/output"])
+
+    def test_succeeded_large_json_skips_run_endpoint(self):
+        url_response, json_response = Mock(), Mock()
+        url_response.json.return_value = dict(self._URL)
+        json_response.json.return_value = {"solution": 42}
+        self.app.client.request.side_effect = [url_response, json_response]
+        info = _run_information("succeeded", output_type="json", output_size=64 * 1024**2)
+        with patch.object(Application, "run_information", return_value=info):
+            result = self.app.run_result("run-1")
+
+        self.assertEqual(self._endpoints(), ["v1/applications/app/runs/run-1/output", self._URL["url"]])
+        self.assertEqual(result.output, {"solution": 42})
+
+    def test_failed_run_still_uses_run_endpoint_for_error_log(self):
+        info = _run_information("failed")
+        run_response = info.to_dict() | {"error_log": {"error": "boom", "stdout": "", "stderr": "boom\n"}}
+        self._respond(run_response)
+        with patch.object(Application, "run_information", return_value=info):
+            result = self.app.run_result("run-1", output_dir_path=self.out)
+
+        self.assertEqual(self._endpoints()[0], "v1/applications/app/runs/run-1")
+        self.assertEqual(result.error_log.error, "boom")
+
+    def test_run_output_unchanged(self):
+        self._respond()
+        with patch.object(Application, "run_information", return_value=_run_information("succeeded")):
+            self.assertIsNone(self.app.run_output("run-1", output_dir_path=self.out))
+        self.assertEqual(self._endpoints(), ["v1/applications/app/runs/run-1/output"])
 
 
 class TestNewRunInputDir(unittest.TestCase):

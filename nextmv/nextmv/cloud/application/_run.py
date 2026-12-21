@@ -1295,6 +1295,32 @@ class ApplicationRunMixin:
 
         # Get the run information to check how we need to handle the output.
         run_information = self.run_information(run_id=run_id)
+
+        output, _ = self.__run_output(
+            run_id=run_id,
+            run_information=run_information,
+            output_dir_path=output_dir_path,
+        )
+
+        return output
+
+    def __run_output(
+        self: "Application",
+        run_id: str,
+        run_information: RunInformation,
+        output_dir_path: str | None = ".",
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """
+        Gets the output of a run, given its already fetched information.
+
+        Private counterpart of `run_output`, so callers that already hold the
+        run information (such as `__run_result`) do not fetch it again.
+
+        Returns a tuple of the output (as `run_output` returns it) and the
+        `/runs/{id}/output?format=url` response (the download URL), which is
+        None when no download URL was requested.
+        """
+
         output_format = run_information.metadata.format.format_output.output_type
         is_json = output_format == ContentFormat.JSON
 
@@ -1323,8 +1349,10 @@ class ApplicationRunMixin:
         # directly. Only attempt to download the output once the run has
         # reached a final state. This avoids hitting the pre-signed URL for
         # queued or running executions.
-        if not use_presigned_url or not run_information.metadata.run_is_finalized():
-            return json_resp
+        if not use_presigned_url:
+            return json_resp, None
+        if not run_information.metadata.run_is_finalized():
+            return json_resp, None
 
         download_url = DownloadURL.from_dict(json_resp)
 
@@ -1335,10 +1363,12 @@ class ApplicationRunMixin:
                 endpoint=download_url.url,
                 headers={"Content-Type": "application/json"},
             )
-            return download_response.json()
+            return download_response.json(), json_resp
 
         # At this point, we know that we are working with non-JSON data.
         self.__download_and_extract(url=download_url.url, run_id=run_id, output_dir_path=output_dir_path)
+
+        return None, json_resp
 
     def run_result(self: "Application", run_id: str, output_dir_path: str | None = ".") -> RunResult:
         """
@@ -1818,12 +1848,23 @@ class ApplicationRunMixin:
             query_params = {"format": "url"}
             use_presigned_url = True
 
-        response = self.client.request(
-            method="GET",
-            endpoint=f"{self.endpoint}/runs/{run_id}",
-            query_params=query_params,
-        )
-        result = RunResult.from_dict(response.json())
+        skip_run_request = use_presigned_url and run_information.metadata.status_v2 == StatusV2.succeeded
+        if skip_run_request:
+            # For a succeeded run, `GET /runs/{id}?format=url` returns nothing
+            # beyond the run information we already have, except for the
+            # output URL, which `__run_output` fetches below. Skipping the call
+            # matters for large outputs: its response time grows with the output
+            # size, and from about 1 GiB it exceeds the API gateway timeout
+            # (HTTP 500), while `/runs/{id}/output?format=url` stays fast.
+            result = RunResult.from_dict(run_information.to_dict())
+        else:
+            # Other runs need this call, e.g. for the error log of failed runs.
+            response = self.client.request(
+                method="GET",
+                endpoint=f"{self.endpoint}/runs/{run_id}",
+                query_params=query_params,
+            )
+            result = RunResult.from_dict(response.json())
         result.console_url = self.__console_url(result.id)
 
         if result.metadata.run_type.run_type == RunType.ENSEMBLE:
@@ -1841,9 +1882,18 @@ class ApplicationRunMixin:
         if not use_presigned_url or not run_information.metadata.run_is_finalized():
             return result
 
-        output = self.run_output(run_id=run_id, output_dir_path=output_dir_path)
+        output, download_url = self.__run_output(
+            run_id=run_id,
+            run_information=run_information,
+            output_dir_path=output_dir_path,
+        )
         if output is not None:
             result.output = output
+        elif skip_run_request:
+            # Non-JSON output is saved to `output_dir_path`. As before (when it
+            # came from `GET /runs/{id}?format=url`), the result carries the
+            # download URL as its output.
+            result.output = download_url
 
         return result
 
